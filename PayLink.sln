@@ -7,6 +7,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PayLink.Api", "src\PayLink.Api\PayLink.Api.csproj", "{D5C2E737-2765-4C8D-B53B-16916B2F5E7D}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PayLink.Tests", "tests\PayLink.Tests\PayLink.Tests.csproj", "{FE90C05D-1E1C-43F4-8ED3-64299B906854}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -29,11 +33,24 @@ Global
 		{D5C2E737-2765-4C8D-B53B-16916B2F5E7D}.Release|x64.Build.0 = Release|Any CPU
 		{D5C2E737-2765-4C8D-B53B-16916B2F5E7D}.Release|x86.ActiveCfg = Release|Any CPU
 		{D5C2E737-2765-4C8D-B53B-16916B2F5E7D}.Release|x86.Build.0 = Release|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Debug|x64.Build.0 = Debug|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Debug|x86.Build.0 = Debug|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Release|x64.ActiveCfg = Release|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Release|x64.Build.0 = Release|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Release|x86.ActiveCfg = Release|Any CPU
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{D5C2E737-2765-4C8D-B53B-16916B2F5E7D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{FE90C05D-1E1C-43F4-8ED3-64299B906854} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
