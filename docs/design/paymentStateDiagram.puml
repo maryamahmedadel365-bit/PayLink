@@ -1,0 +1,27 @@
+@startuml PayLink_Payment_Lifecycle
+
+title PayLink - Payment Lifecycle State Diagram
+
+hide empty description
+
+[*] --> Initiated : Customer submits payment
+
+Initiated --> FundsHeld : Fraud checks pass\nand sufficient available funds
+Initiated --> Rejected : Fraud check fails\nor insufficient available funds
+
+FundsHeld --> SentToBiller : Payment request sent to biller
+
+SentToBiller --> Completed : Biller confirms payment
+SentToBiller --> Failed : Biller refuses payment
+SentToBiller --> Unknown : No response within 10-second timeout
+
+Unknown --> Completed : Biller confirms via callback,\nretry, or nightly settlement file
+Unknown --> Failed : Biller refuses payment\nor reconciliation confirms no payment
+
+Failed --> Refunded : Held funds released\nto wallet available balance
+
+Completed --> [*]
+Rejected --> [*]
+Refunded --> [*]
+
+@enduml
