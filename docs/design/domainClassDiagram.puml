@@ -1,0 +1,672 @@
+@startuml PayLink_Domain_Class_Diagram
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+
+enum VerificationLevel {
+  BASIC
+  VERIFIED
+}
+enum AccountStatus {
+  ACTIVE
+  BLOCKED
+}
+enum StaffRole {
+  ADMIN
+  SUPPORT
+}
+enum LedgerEntryType {
+  TOPUP
+  HOLD
+  RELEASE
+  CAPTURE
+  FEE_INCOME
+  COMMISSION
+  REFUND
+}
+enum BalanceBucket {
+  AVAILABLE
+  HELD
+}
+enum HoldStatus {
+  ACTIVE
+  CAPTURED
+  RELEASED
+}
+enum TopUpSource {
+  CARD
+  AGENT_CASH
+}
+enum BillerCategory {
+  ELECTRICITY
+  WATER
+  MOBILE
+  INTERNET
+}
+enum BillerProtocol {
+  REST_JSON
+  SOAP_XML
+  ASYNC_REST
+  BATCH_CSV
+}
+enum PaymentStatus {
+  INITIATED
+  FUNDS_HELD
+  SENT_TO_BILLER
+  COMPLETED
+  FAILED
+  UNKNOWN
+  REJECTED
+  REFUNDED
+}
+enum BillerResultStatus {
+  CONFIRMED
+  REFUSED
+  ACCEPTED
+  TIMEOUT
+}
+enum NotificationChannelType {
+  SMS
+  EMAIL
+  PUSH
+}
+enum NotificationStatus {
+  PENDING
+  SENT
+  UNDELIVERED
+}
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  DONE
+}
+enum DifferenceType {
+  MISSING_IN_PAYLINK
+  MISSING_IN_BILLER
+  STATUS_MISMATCH
+  AMOUNT_MISMATCH
+}
+enum ReviewStatus {
+  OPEN
+  REVIEWED
+}
+
+package "Accounts and Wallet" as AccountsAndWallet {
+  abstract class Account {
+    - id: UUID
+    - name: String
+    - phone: String
+    - email: String
+    - createdAt: DateTime
+  }
+  class Customer {
+    - verificationLevel: VerificationLevel
+    - status: AccountStatus
+    - blockedUntil: DateTime
+    + upgradeToVerified(): void
+    + block(until: DateTime): void
+    + unblock(): void
+    + isBlocked(now: DateTime): boolean
+  }
+  class Agent {
+    - agentCode: String
+    - terminalId: String
+  }
+  class StaffUser {
+    - role: StaffRole
+  }
+  class Wallet {
+    - id: UUID
+    - currency: String
+    + getAvailableBalance(): Money
+    + getHeldBalance(): Money
+  }
+  class LedgerEntry {
+    - id: UUID
+    - type: LedgerEntryType
+    - bucket: BalanceBucket
+    - amount: Money
+    - reason: String
+    - createdAt: DateTime
+  }
+  class Hold {
+    - id: UUID
+    - amount: Money
+    - status: HoldStatus
+    - createdAt: DateTime
+  }
+  class TopUp {
+    - id: UUID
+    - amount: Money
+    - source: TopUpSource
+    - createdAt: DateTime
+  }
+  class Money <<value object>> {
+    - amount: BigDecimal
+    - currency: String
+    + add(m: Money): Money
+    + subtract(m: Money): Money
+    + multiply(f: BigDecimal): Money
+    + compareTo(m: Money): int
+  }
+  class WalletService <<service>> {
+    + createWallet(owner: Account): Wallet
+    + topUp(w: Wallet, amt: Money, src: TopUpSource): TopUp
+    + hold(w: Wallet, amt: Money, p: Payment): Hold
+    + release(h: Hold): void
+    + capture(h: Hold): void
+    + credit(w: Wallet, amt: Money, reason: String): LedgerEntry
+    + getHistory(w: Wallet): LedgerEntry[]
+  }
+  class AccountService <<service>> {
+    + register(name: String, phone: String): Customer
+    + upgrade(c: Customer): void
+    + block(c: Customer): void
+    + unblock(c: Customer): void
+  }
+}
+
+Account <|-- Customer
+Account <|-- Agent
+Account <|-- StaffUser
+Account "1" --> "0..1" Wallet : owns
+Wallet "1" *-- "0..*" LedgerEntry : records
+Wallet "1" --> "0..*" Hold : tracks
+Wallet "1" --> "0..*" TopUp : logs
+WalletService ..> Wallet : manages
+AccountService ..> Customer : manages
+
+package "Biller Catalog" as BillerCatalog {
+  class Biller {
+    - id: UUID
+    - code: String
+    - name: String
+    - category: BillerCategory
+    - protocol: BillerProtocol
+    - active: boolean
+    + enable(): void
+    + disable(): void
+  }
+  class BillerService {
+    - id: UUID
+    - name: String
+    - minAmount: Money
+    - maxAmount: Money
+    - active: boolean
+    + isAmountAllowed(m: Money): boolean
+  }
+  class InputField {
+    - name: String
+    - label: String
+    - dataType: String
+    - required: boolean
+    - regex: String
+    + validate(value: String): boolean
+  }
+  class CatalogService <<service>> {
+    + addBiller(b: Biller): void
+    + editBiller(b: Biller): void
+    + disableBiller(id: UUID): void
+    + listBillers(): Biller[]
+    + getRequiredFields(serviceId: UUID): InputField[]
+  }
+}
+
+Biller "1" *-- "1..*" BillerService : offers
+BillerService "1" *-- "0..*" InputField : requires
+CatalogService ..> Biller : manages
+
+package "Payment Processing" as PaymentProcessing {
+  class Payment {
+    - id: UUID
+    - reference: String
+    - idempotencyKey: String
+    - billerAccountRef: String
+    - amount: Money
+    - fee: Money
+    - total: Money
+    - status: PaymentStatus
+    - failureReason: String
+    - createdAt: DateTime
+    - updatedAt: DateTime
+    + changeState(s: PaymentState): void
+    + fraudPassed(): void
+    + fraudFailed(): void
+    + requestSent(): void
+    + billerConfirmed(): void
+    + billerRefused(): void
+    + timeout(): void
+    + holdReleased(): void
+  }
+  interface PaymentState {
+    + onFraudPassed(p: Payment): void
+    + onFraudFailed(p: Payment): void
+    + onRequestSent(p: Payment): void
+    + onBillerConfirmed(p: Payment): void
+    + onBillerRefused(p: Payment): void
+    + onTimeout(p: Payment): void
+    + onLateConfirmation(p: Payment): void
+    + onLateRefusal(p: Payment): void
+    + onHoldReleased(p: Payment): void
+    + getStatus(): PaymentStatus
+  }
+  class InitiatedState
+  class FundsHeldState
+  class SentToBillerState
+  class UnknownState
+  class CompletedState
+  class FailedState
+  class RejectedState
+  class RefundedState
+  class PaymentTransition {
+    - id: UUID
+    - fromStatus: PaymentStatus
+    - toStatus: PaymentStatus
+    - event: String
+    - at: DateTime
+  }
+  class IdempotencyRecord {
+    - key: String
+    - requestHash: String
+    - responseSnapshot: String
+    - createdAt: DateTime
+  }
+  class Refund {
+    - id: UUID
+    - amount: Money
+    - reason: String
+    - status: RefundStatus
+    - requestedAt: DateTime
+    - approvedBy: UUID
+  }
+  class PaymentRequest <<DTO>> {
+    - customerId: UUID
+    - agentId: UUID
+    - serviceId: UUID
+    - billerAccountRef: String
+    - amount: Money
+    - idempotencyKey: String
+  }
+  class BillInquiryResult <<DTO>> {
+    - billAmount: Money
+    - fee: Money
+    - total: Money
+    - billerRef: String
+  }
+  class PaymentOrchestrator <<service>> {
+    + inquire(serviceId: UUID, ref: String): BillInquiryResult
+    + pay(req: PaymentRequest): Payment
+    + handleBillerResult(p: Payment, r: BillerResult): void
+    + handleCallback(ref: String, r: BillerResult): void
+  }
+  class IdempotencyService <<service>> {
+    + find(key: String): IdempotencyRecord
+    + save(r: IdempotencyRecord): void
+  }
+  class RefundService <<service>> {
+    + requestRefund(p: Payment, reason: String): Refund
+    + approve(r: Refund, staff: StaffUser): void
+    + refundFailedPayment(p: Payment): void
+  }
+}
+
+note top of PaymentState
+  <<pattern>> State
+  Payment delegates lifecycle events
+  to its active PaymentState.
+end note
+
+PaymentState <|.. InitiatedState
+PaymentState <|.. FundsHeldState
+PaymentState <|.. SentToBillerState
+PaymentState <|.. UnknownState
+PaymentState <|.. CompletedState
+PaymentState <|.. FailedState
+PaymentState <|.. RejectedState
+PaymentState <|.. RefundedState
+Payment "1" o-- "1" PaymentState : current state
+Payment "1" *-- "0..*" PaymentTransition : logs
+Payment "0..*" --> "1" Customer : paid by
+Payment "0..*" --> "0..1" Agent : via
+Payment "0..*" --> "1" BillerService : for
+Payment "1" --> "0..1" Hold : reserves
+Payment "1" --> "0..*" LedgerEntry : posts
+IdempotencyRecord "0..1" --> "1" Payment : tracks
+Refund "0..*" --> "1" Payment : refunds
+RefundService ..> Refund : processes
+IdempotencyService ..> IdempotencyRecord : manages
+PaymentOrchestrator ..> PaymentRequest : accepts
+PaymentOrchestrator ..> BillInquiryResult : returns
+PaymentOrchestrator ..> IdempotencyService : uses
+PaymentOrchestrator ..> AccountsAndWallet.WalletService : uses
+
+package "Biller Integration" as BillerIntegration {
+  interface BillerAdapter {
+    + inquire(req: InquiryRequest): BillInfo
+    + pay(req: BillerPaymentRequest): BillerResult
+    + queryStatus(ref: String): BillerResult
+  }
+  class ElectroCoAdapter {
+    - baseUrl: String
+    - timeoutSec: int
+  }
+  class ElectroCoV2Adapter {
+    - baseUrl: String
+    - signingKey: String
+    - timeoutSec: int
+  }
+  class AquaCoAdapter {
+    - endpoint: String
+  }
+  class TopUpNetAdapter {
+    - baseUrl: String
+    - callbackUrl: String
+  }
+  class NetCoBatchAdapter <<optional>> {
+    - uploadDir: String
+    - resultDir: String
+  }
+  class BillerAdapterFactory <<Factory>> {
+    + getAdapter(billerCode: String): BillerAdapter
+  }
+  class BillerResult <<DTO>> {
+    - status: BillerResultStatus
+    - billerReference: String
+    - errorCode: String
+    - message: String
+  }
+  class CallbackHandler <<service>> {
+    + handleTopUpNetCallback(payload: String): void
+  }
+  class CallbackLog {
+    - id: UUID
+    - billerReference: String
+    - payload: String
+    - receivedAt: DateTime
+    - duplicate: boolean
+  }
+  interface RetryCommand {
+    + execute(): void
+    + getDelay(): Duration
+  }
+  class QueryUnknownPaymentCommand {
+    - paymentId: UUID
+    - attempt: int
+    + execute(): void
+    + getDelay(): Duration
+  }
+  class RetryScheduler <<service>> {
+    + schedule(cmd: RetryCommand): void
+    + runDue(): void
+  }
+}
+
+note top of BillerAdapterFactory
+  <<pattern>> Adapter / Factory
+  Factory resolves billerCode to a
+  unified BillerAdapter implementation.
+end note
+
+note top of RetryCommand
+  <<pattern>> Command
+  Encapsulates deferred status queries
+  scheduled by RetryScheduler.
+end note
+
+BillerAdapter <|.. ElectroCoAdapter
+BillerAdapter <|.. ElectroCoV2Adapter
+BillerAdapter <|.. AquaCoAdapter
+BillerAdapter <|.. TopUpNetAdapter
+BillerAdapter <|.. NetCoBatchAdapter
+BillerAdapterFactory ..> BillerAdapter : creates
+BillerAdapter ..> BillerResult : produces
+CallbackHandler ..> PaymentOrchestrator : notifies
+CallbackHandler ..> CallbackLog : records
+RetryCommand <|.. QueryUnknownPaymentCommand
+RetryScheduler "1" --> "0..*" RetryCommand : schedules
+PaymentOrchestrator ..> BillerAdapterFactory : uses
+
+package "Fees and Commissions" as FeesAndCommissions {
+  interface FeeStrategy {
+    + calculate(amount: Money): Money
+  }
+  class FixedFeeStrategy {
+    - fee: Money
+  }
+  class PercentageFeeStrategy {
+    - rate: BigDecimal
+    - minimum: Money
+  }
+  class TieredFeeStrategy {
+    - threshold: Money
+    - lowFee: Money
+    - highFee: Money
+  }
+  class FeeRule <<config>> {
+    - id: UUID
+    - strategyType: String
+    - params: JSON
+  }
+  class Promotion <<config>> {
+    - id: UUID
+    - startDate: Date
+    - endDate: Date
+    + isActive(d: Date): boolean
+  }
+  class FeeCalculator <<service>> {
+    + calculate(s: BillerService, amt: Money, d: Date): Money
+  }
+  class Commission {
+    - id: UUID
+    - amount: Money
+    - createdAt: DateTime
+  }
+  class CommissionCalculator <<service>> {
+    - ratePercent: BigDecimal = 40
+    + calculate(fee: Money): Money
+    + credit(a: Agent, p: Payment): Commission
+  }
+}
+
+note top of FeeStrategy
+  <<pattern>> Strategy
+  Interchangeable fee algorithms selected
+  at runtime by FeeCalculator.
+end note
+
+FeeStrategy <|.. FixedFeeStrategy
+FeeStrategy <|.. PercentageFeeStrategy
+FeeStrategy <|.. TieredFeeStrategy
+FeeCalculator --> "1" FeeStrategy : applies
+FeeCalculator --> "0..*" Promotion : checks
+FeeRule "1" --> "1" BillerService : configures
+Promotion "0..*" --> "1" Biller : discounts
+Commission "0..1" --> "1" PaymentProcessing.Payment : earned on
+Commission "0..*" --> "1" Agent : credited to
+CommissionCalculator ..> Commission : creates
+PaymentOrchestrator ..> FeeCalculator : uses
+PaymentOrchestrator ..> CommissionCalculator : uses
+
+package "Notifications" as Notifications {
+  interface PaymentObserver {
+    + onPaymentEvent(e: PaymentEvent): void
+  }
+  class PaymentEvent <<DTO>> {
+    - paymentId: UUID
+    - type: String
+    - occurredAt: DateTime
+  }
+  class PaymentEventPublisher <<Subject>> {
+    + subscribe(o: PaymentObserver): void
+    + unsubscribe(o: PaymentObserver): void
+    + publish(e: PaymentEvent): void
+  }
+  class NotificationService <<service>> {
+    - maxRetries: int = 3
+    + onPaymentEvent(e: PaymentEvent): void
+    + notify(a: Account, templateCode: String): void
+    + retry(n: Notification): void
+  }
+  interface NotificationChannel {
+    + send(n: Notification): boolean
+  }
+  class SmsChannel
+  class EmailChannel
+  class PushChannel
+  class Notification {
+    - id: UUID
+    - channel: NotificationChannelType
+    - recipient: String
+    - body: String
+    - status: NotificationStatus
+    - attempts: int
+    - lastAttemptAt: DateTime
+    + markSent(): void
+    + markFailedAttempt(): void
+    + markUndelivered(): void
+  }
+  class MessageTemplate {
+    - code: String
+    - channel: NotificationChannelType
+    - body: String
+    + render(params: Map): String
+  }
+}
+
+note top of PaymentEventPublisher
+  <<pattern>> Observer
+  Decouples payment lifecycle events
+  from notification delivery.
+end note
+
+PaymentObserver <|.. NotificationService
+PaymentEventPublisher "1" o-- "0..*" PaymentObserver : notifies
+PaymentEventPublisher ..> PaymentEvent : publishes
+NotificationChannel <|.. SmsChannel
+NotificationChannel <|.. EmailChannel
+NotificationChannel <|.. PushChannel
+NotificationService ..> NotificationChannel : dispatches via
+NotificationService ..> MessageTemplate : renders
+NotificationService ..> Notification : manages
+Notification "0..*" --> "1" Account : sent to
+PaymentOrchestrator ..> PaymentEventPublisher : uses
+
+package "Fraud Checks" as FraudChecks {
+  interface FraudRule {
+    + setNext(r: FraudRule): FraudRule
+    + check(ctx: FraudContext): FraudResult
+  }
+  abstract class AbstractFraudRule {
+    # next: FraudRule
+    + setNext(r: FraudRule): FraudRule
+    + check(ctx: FraudContext): FraudResult
+    # evaluate(ctx: FraudContext): FraudResult
+  }
+  class AmountLimitRule {
+    - min: Money
+    - max: Money
+  }
+  class DailyLimitRule {
+    - basicLimit: Money
+    - verifiedLimit: Money
+  }
+  class VelocityRule {
+    - maxPayments: int = 5
+    - windowSec: int = 60
+    - blockMinutes: int = 10
+  }
+  class BlockedAccountRule
+  class FraudContext <<DTO>> {
+    - customer: Customer
+    - amount: Money
+    - now: DateTime
+  }
+  class FraudResult <<DTO>> {
+    - passed: boolean
+    - reason: String
+  }
+  class FraudCheckService <<service>> {
+    + runChain(ctx: FraudContext): FraudResult
+  }
+}
+
+note top of FraudRule
+  <<pattern>> Chain of Responsibility
+  Passes FraudContext sequentially through
+  linked validation rules.
+end note
+
+FraudRule <|.. AbstractFraudRule
+AbstractFraudRule <|-- AmountLimitRule
+AbstractFraudRule <|-- DailyLimitRule
+AbstractFraudRule <|-- VelocityRule
+AbstractFraudRule <|-- BlockedAccountRule
+AbstractFraudRule "1" --> "0..1" FraudRule : next
+FraudCheckService "1" --> "1" FraudRule : chain head
+FraudCheckService ..> FraudContext : evaluates
+FraudCheckService ..> FraudResult : returns
+PaymentOrchestrator ..> FraudCheckService : uses
+
+package "Reconciliation" as Reconciliation {
+  class SettlementFile {
+    - id: UUID
+    - fileName: String
+    - settlementDate: Date
+    - importedAt: DateTime
+  }
+  class SettlementRecord {
+    - billerReference: String
+    - paymentReference: String
+    - amount: Money
+    - status: String
+  }
+  class ReconciliationReport {
+    - id: UUID
+    - runDate: Date
+    - totalChecked: int
+    - totalDifferences: int
+  }
+  class ReconciliationDifference {
+    - id: UUID
+    - type: DifferenceType
+    - paylinkStatus: String
+    - billerStatus: String
+    - review: ReviewStatus
+  }
+  class ReconciliationService <<service>> {
+    + importFile(f: File): SettlementFile
+    + reconcile(f: SettlementFile): ReconciliationReport
+    + generateReport(date: Date): ReconciliationReport
+  }
+}
+
+SettlementFile "1" *-- "0..*" SettlementRecord : contains
+ReconciliationReport "1" *-- "0..*" ReconciliationDifference : reports
+ReconciliationDifference "0..*" --> "0..1" PaymentProcessing.Payment : references
+ReconciliationService ..> SettlementFile : imports
+ReconciliationService ..> ReconciliationReport : generates
+
+package "Cross-cutting" as CrossCutting {
+  class AuditLog {
+    - id: UUID
+    - actorId: UUID
+    - action: String
+    - entityType: String
+    - entityId: String
+    - reason: String
+    - details: String
+    - at: DateTime
+  }
+  class AuditService <<service>> {
+    + record(actor: UUID, action: String, entity: String, reason: String): void
+  }
+  class ConfigService <<service>> {
+    + getLimit(key: String): Money
+    + getFeeRule(serviceId: UUID): FeeRule
+    + update(key: String, value: String): void
+  }
+}
+
+AuditService "1" --> "0..*" AuditLog : writes
+@enduml
