@@ -57,13 +57,14 @@ public class AccountServiceTests
 
     // Create test registration request
 
-    private static RegisterRequest NewRequest()
-    {
-        return new RegisterRequest(
-            "Test Customer",
-            $"{Guid.NewGuid()}@example.com",
-            "01012345678");
-    }
+   private static RegisterRequest NewRequest()
+{
+    return new RegisterRequest(
+        "Test Customer",
+        $"{Guid.NewGuid()}@example.com",
+        "01012345678",
+        Guid.NewGuid().ToString("N"));
+}
 
     // Create test staff member
 
@@ -237,4 +238,64 @@ public class AccountServiceTests
             VerificationLevel.Basic,
             result.VerificationLevel);
     }
+    [Fact]
+public async Task Login_ShouldAcceptCorrectPassword()
+{
+    await using var db = CreateDb();
+
+    var service = CreateService(db);
+    var request = NewRequest();
+
+    var registered = await service.RegisterAsync(request);
+
+    var account = await service.AuthenticateAsync(
+        new LoginRequest(
+            request.Email,
+            request.Password));
+
+    Assert.NotNull(account);
+    Assert.Equal(registered.Id, account.Id);
+}
+[Fact]
+public async Task Login_ShouldRejectWrongPassword()
+{
+    await using var db = CreateDb();
+
+    var service = CreateService(db);
+    var request = NewRequest();
+
+    await service.RegisterAsync(request);
+
+    var account = await service.AuthenticateAsync(
+        new LoginRequest(
+            request.Email,
+            Guid.NewGuid().ToString("N")));
+
+    Assert.Null(account);
+}
+[Fact]
+public async Task Register_ShouldStorePasswordHash()
+{
+    await using var db = CreateDb();
+
+    var service = CreateService(db);
+    var request = NewRequest();
+
+    var registered = await service.RegisterAsync(request);
+
+    var account = await db.Accounts.SingleAsync(
+        a => a.Id == registered.Id);
+
+    Assert.False(
+        string.IsNullOrWhiteSpace(account.PasswordHash));
+
+    Assert.NotEqual(
+        request.Password,
+        account.PasswordHash);
+
+    Assert.True(
+        AccountPasswords.Verify(
+            account,
+            request.Password));
+}
 }

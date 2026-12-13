@@ -1,5 +1,5 @@
 using PayLink.Api.Features.AccountsWallet.DTOs;
-
+using PayLink.Api.Features.AccountsWallet.Models;
 namespace PayLink.Api.Features.AccountsWallet.Interfaces;
 
 public interface IAccountService
@@ -26,4 +26,5 @@ public interface IAccountService
     Task<AccountResponse> UnblockAsync(
         Guid customerId,
         Guid actorId);
+    Task<Account?> AuthenticateAsync(LoginRequest request);
 }

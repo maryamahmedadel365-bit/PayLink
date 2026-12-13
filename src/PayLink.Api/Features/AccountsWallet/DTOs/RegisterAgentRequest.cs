@@ -5,5 +5,6 @@ public record RegisterAgentRequest(
     string Email,
     string Phone,
     string AgentCode,
-    string TerminalId
+    string TerminalId,
+    string Password
 );

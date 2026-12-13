@@ -4,6 +4,7 @@ using PayLink.Api.Infrastructure.Persistence;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
 using PayLink.Api.Features.AccountsWallet.Repositories;
 using PayLink.Api.Features.AccountsWallet.Services;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,6 +46,16 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<
     IWalletService, WalletService>();
+builder.Services
+    .AddAuthentication(
+        BearerTokenDefaults.AuthenticationScheme)
+    .AddBearerToken(options =>
+    {
+        options.BearerTokenExpiration =
+            TimeSpan.FromMinutes(30);
+    });
+
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
@@ -70,7 +81,8 @@ app.MapGet("/health", () => Results.Ok(new
 }));
 
 // 9. Map controllers
-
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

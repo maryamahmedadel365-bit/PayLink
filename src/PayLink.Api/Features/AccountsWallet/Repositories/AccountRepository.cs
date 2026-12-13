@@ -52,4 +52,10 @@ public class AccountRepository : IAccountRepository
     {
         _db.AuditLogs.Add(auditLog);
     }
+    public async Task<Account?> GetByEmailAsync(
+    string email)
+{
+    return await _db.Accounts
+        .SingleOrDefaultAsync(a => a.Email == email);
+}
 }

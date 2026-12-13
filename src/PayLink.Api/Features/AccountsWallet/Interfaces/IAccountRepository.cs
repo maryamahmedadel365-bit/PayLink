@@ -9,7 +9,7 @@ public interface IAccountRepository
     Task<Customer?> GetCustomerAsync(Guid customerId);
 
     Task<Agent?> GetAgentAsync(Guid agentId);
-
+    Task<Account?> GetByEmailAsync(string email);
     Task<bool> EmailExistsAsync(string email);
 
     void AddAccount(Account account);
