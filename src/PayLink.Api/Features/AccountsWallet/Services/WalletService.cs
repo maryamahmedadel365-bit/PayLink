@@ -1,3 +1,5 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
 using PayLink.Api.Features.AccountsWallet.DTOs;
 using PayLink.Api.Features.AccountsWallet.Enums;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
@@ -22,25 +24,160 @@ public class WalletService : IWalletService
         _db = db;
     }
 
-    public Task<WalletBalanceResponse> GetBalanceAsync(
+    // 1. Get Wallet Balance
+
+    public async Task<WalletBalanceResponse> GetBalanceAsync(
         Guid walletId)
     {
-        throw new NotImplementedException();
+        var wallet = await _wallets.GetByIdAsync(walletId)
+            ?? throw new KeyNotFoundException(
+                "Wallet not found.");
+
+        var balance = await _wallets
+            .GetBalanceAsync(walletId);
+
+        return new WalletBalanceResponse(
+            wallet.Id,
+            balance.Available,
+            balance.Held,
+            wallet.Currency);
     }
 
-    public Task TopUpAsync(
+    // 2. Top Up Wallet
+
+    public async Task TopUpAsync(
         Guid walletId,
         decimal amount,
         TopUpSource source,
         Guid referenceId,
         Guid actorId)
     {
-        throw new NotImplementedException();
+        if (amount <= 0m ||
+            amount > 9999999999999999.99m ||
+            amount != decimal.Round(amount, 2))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(amount),
+                "Invalid monetary amount.");
+        }
+
+        if (referenceId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Reference ID is required.");
+        }
+
+        if (!Enum.IsDefined(source))
+        {
+            throw new ArgumentException(
+                "Invalid top-up source.");
+        }
+
+        await using var transaction =
+            await _db.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted);
+
+        var wallet = await _wallets
+            .LockWalletAsync(walletId);
+
+        var actor = await _accounts.GetByIdAsync(actorId)
+            ?? throw new UnauthorizedAccessException(
+                "Invalid account.");
+
+        var owner = await _accounts
+            .GetByIdAsync(wallet.AccountId);
+
+        if (owner is not Customer && owner is not Agent)
+        {
+            throw new InvalidOperationException(
+                "Invalid wallet owner.");
+        }
+
+        if (source == TopUpSource.Card &&
+            wallet.AccountId != actorId)
+        {
+            throw new UnauthorizedAccessException(
+                "You can only top up your own wallet.");
+        }
+
+        if (source == TopUpSource.AgentCash &&
+            (actor is not Agent || owner is not Customer))
+        {
+            throw new UnauthorizedAccessException(
+                "Agent cash requires an agent and a customer.");
+        }
+
+        // Prevent duplicate top-ups
+
+        var existing = await _wallets
+            .GetTopUpAsync(referenceId);
+
+        if (existing != null)
+        {
+            if (existing.WalletId != walletId ||
+                existing.Amount != amount ||
+                existing.Source != source)
+            {
+                throw new InvalidOperationException(
+                    "Reference ID already used.");
+            }
+
+            await transaction.CommitAsync();
+            return;
+        }
+
+        // Create the top-up record
+
+        var topUp = new TopUp
+        {
+            Id = referenceId,
+            WalletId = walletId,
+            Amount = amount,
+            Source = source
+        };
+
+        _wallets.AddTopUp(topUp);
+
+        // Create the financial movement
+
+        _wallets.AddLedgerEntry(new LedgerEntry
+        {
+            WalletId = walletId,
+            ReferenceId = referenceId,
+            Type = LedgerEntryType.TopUp,
+            Bucket = BalanceBucket.Available,
+            Amount = amount,
+            Reason = "Wallet top-up"
+        });
+
+        // Create the audit record
+
+        _wallets.AddAuditLog(new AuditLog
+        {
+            ActorId = actorId,
+            Action = "TopUp",
+            EntityType = "TopUp",
+            EntityId = referenceId,
+            Reason = "Wallet top-up",
+            Details = $"Amount: {amount:F2} EGP"
+        });
+
+        // Save all records atomically
+
+        await _db.SaveChangesAsync();
+
+        await transaction.CommitAsync();
     }
 
-    public Task<List<LedgerEntry>> GetHistoryAsync(
+    // 3. Get Transaction History
+
+    public async Task<List<LedgerEntry>> GetHistoryAsync(
         Guid walletId)
     {
-        throw new NotImplementedException();
+        var wallet = await _wallets.GetByIdAsync(walletId)
+            ?? throw new KeyNotFoundException(
+                "Wallet not found.");
+
+        return await _wallets.GetHistoryAsync(wallet.Id);
     }
 }
