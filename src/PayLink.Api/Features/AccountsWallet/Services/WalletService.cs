@@ -24,7 +24,9 @@ public class WalletService : IWalletService
         _db = db;
     }
 
+    // ==========================================
     // 1. Get Wallet Balance
+    // ==========================================
 
     public async Task<WalletBalanceResponse> GetBalanceAsync(
         Guid walletId)
@@ -33,8 +35,7 @@ public class WalletService : IWalletService
             ?? throw new KeyNotFoundException(
                 "Wallet not found.");
 
-        var balance = await _wallets
-            .GetBalanceAsync(walletId);
+        var balance = await _wallets.GetBalanceAsync(walletId);
 
         return new WalletBalanceResponse(
             wallet.Id,
@@ -43,7 +44,9 @@ public class WalletService : IWalletService
             wallet.Currency);
     }
 
+    // ==========================================
     // 2. Top Up Wallet
+    // ==========================================
 
     public async Task TopUpAsync(
         Guid walletId,
@@ -52,14 +55,9 @@ public class WalletService : IWalletService
         Guid referenceId,
         Guid actorId)
     {
-        if (amount <= 0m ||
-            amount > 9999999999999999.99m ||
-            amount != decimal.Round(amount, 2))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(amount),
-                "Invalid monetary amount.");
-        }
+        // Validate input
+
+        ValidateAmount(amount);
 
         if (referenceId == Guid.Empty)
         {
@@ -73,25 +71,34 @@ public class WalletService : IWalletService
                 "Invalid top-up source.");
         }
 
+        // Start database transaction
+
         await using var transaction =
             await _db.Database.BeginTransactionAsync(
                 IsolationLevel.ReadCommitted);
 
-        var wallet = await _wallets
-            .LockWalletAsync(walletId);
+        // Lock wallet to prevent concurrent conflicts
+
+        var wallet = await _wallets.LockWalletAsync(walletId);
+
+        // Validate actor
 
         var actor = await _accounts.GetByIdAsync(actorId)
             ?? throw new UnauthorizedAccessException(
                 "Invalid account.");
 
-        var owner = await _accounts
-            .GetByIdAsync(wallet.AccountId);
+        // Validate wallet owner
+
+        var owner = await _accounts.GetByIdAsync(
+            wallet.AccountId);
 
         if (owner is not Customer && owner is not Agent)
         {
             throw new InvalidOperationException(
                 "Invalid wallet owner.");
         }
+
+        // Validate card top-up permissions
 
         if (source == TopUpSource.Card &&
             wallet.AccountId != actorId)
@@ -100,6 +107,8 @@ public class WalletService : IWalletService
                 "You can only top up your own wallet.");
         }
 
+        // Validate agent cash permissions
+
         if (source == TopUpSource.AgentCash &&
             (actor is not Agent || owner is not Customer))
         {
@@ -107,10 +116,10 @@ public class WalletService : IWalletService
                 "Agent cash requires an agent and a customer.");
         }
 
-        // Prevent duplicate top-ups
+        // Check for duplicate top-up requests
 
-        var existing = await _wallets
-            .GetTopUpAsync(referenceId);
+        var existing = await _wallets.GetTopUpAsync(
+            referenceId);
 
         if (existing != null)
         {
@@ -123,10 +132,11 @@ public class WalletService : IWalletService
             }
 
             await transaction.CommitAsync();
+
             return;
         }
 
-        // Create the top-up record
+        // Create top-up record
 
         var topUp = new TopUp
         {
@@ -138,7 +148,7 @@ public class WalletService : IWalletService
 
         _wallets.AddTopUp(topUp);
 
-        // Create the financial movement
+        // Create ledger entry
 
         _wallets.AddLedgerEntry(new LedgerEntry
         {
@@ -150,7 +160,7 @@ public class WalletService : IWalletService
             Reason = "Wallet top-up"
         });
 
-        // Create the audit record
+        // Create audit log
 
         _wallets.AddAuditLog(new AuditLog
         {
@@ -162,14 +172,18 @@ public class WalletService : IWalletService
             Details = $"Amount: {amount:F2} EGP"
         });
 
-        // Save all records atomically
+        // Save all changes
 
         await _db.SaveChangesAsync();
+
+        // Commit transaction
 
         await transaction.CommitAsync();
     }
 
+    // ==========================================
     // 3. Get Transaction History
+    // ==========================================
 
     public async Task<List<LedgerEntry>> GetHistoryAsync(
         Guid walletId)
@@ -179,5 +193,21 @@ public class WalletService : IWalletService
                 "Wallet not found.");
 
         return await _wallets.GetHistoryAsync(wallet.Id);
+    }
+
+    // ==========================================
+    // 4. Validate Monetary Amount
+    // ==========================================
+
+    private static void ValidateAmount(decimal amount)
+    {
+        if (amount <= 0m ||
+            amount > 9999999999999999.99m ||
+            amount != decimal.Round(amount, 2))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(amount),
+                "Invalid monetary amount.");
+        }
     }
 }
