@@ -13,19 +13,12 @@ public sealed class LocalDemoAttribute : ActionFilterAttribute
         Order = int.MinValue;
     }
 
-    public override void OnActionExecuting(
-        ActionExecutingContext context)
+    public override void OnActionExecuting(ActionExecutingContext context)
     {
         var http = context.HttpContext;
-
-        var environment = http.RequestServices
-            .GetRequiredService<IWebHostEnvironment>();
-
-        var config = http.RequestServices
-            .GetRequiredService<IConfiguration>();
-
+        var environment = http.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var config = http.RequestServices.GetRequiredService<IConfiguration>();
         var ip = http.Connection.RemoteIpAddress;
-
         if (ip?.IsIPv4MappedToIPv6 == true)
         {
             ip = ip.MapToIPv4();
@@ -33,28 +26,25 @@ public sealed class LocalDemoAttribute : ActionFilterAttribute
 
         if (!environment.IsDevelopment() ||
             !config.GetValue<bool>("PayLink:EnableLocalDemo") ||
-            ip == null ||
-            !IPAddress.IsLoopback(ip))
+            ip == null || !IPAddress.IsLoopback(ip) || !http.Request.IsHttps)
         {
             context.Result = new NotFoundResult();
         }
     }
 
-    public override void OnActionExecuted(
-        ActionExecutedContext context)
+    public override void OnActionExecuted(ActionExecutedContext context)
     {
         if (context.Exception == null)
         {
             return;
         }
 
-        int status = context.Exception switch
+        var status = context.Exception switch
         {
             ArgumentException => 400,
             UnauthorizedAccessException => 403,
             KeyNotFoundException => 404,
             InvalidOperationException => 409,
-
             DbUpdateException
             {
                 InnerException: PostgresException
@@ -62,7 +52,6 @@ public sealed class LocalDemoAttribute : ActionFilterAttribute
                     SqlState: PostgresErrorCodes.UniqueViolation
                 }
             } => 409,
-
             _ => 500
         };
 
@@ -74,15 +63,7 @@ public sealed class LocalDemoAttribute : ActionFilterAttribute
         var message = context.Exception is DbUpdateException
             ? "A record with the same reference already exists."
             : context.Exception.Message;
-
-        context.Result = new ObjectResult(new
-        {
-            message
-        })
-        {
-            StatusCode = status
-        };
-
+        context.Result = new ObjectResult(new { message }) { StatusCode = status };
         context.ExceptionHandled = true;
     }
 }

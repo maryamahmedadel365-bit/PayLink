@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using PayLink.Api.Features.AccountsWallet.DTOs;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
 using PayLink.Api.Features.AccountsWallet.Models;
-
+using Microsoft.AspNetCore.RateLimiting;
 namespace PayLink.Api.Features.AccountsWallet.Controllers;
 
 [ApiController]
@@ -22,6 +22,7 @@ public class AuthController : ControllerBase
 
     [AllowAnonymous]
     [HttpPost("login")]
+    [EnableRateLimiting("local-login")]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest request)
     {
