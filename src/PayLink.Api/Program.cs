@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using PayLink.Api.Infrastructure.Persistence;
+using PayLink.Api.Features.AccountsWallet.Interfaces;
+using PayLink.Api.Features.AccountsWallet.Repositories;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +16,9 @@ builder.Services.AddDbContext<PayLinkDbContext>(options =>
 
 // Enable API Controllers
 builder.Services.AddControllers();
+builder.Services.AddScoped<IAccountRepository, AccountRepository>();
+
+builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 
 var app = builder.Build();
 
