@@ -18,4 +18,18 @@ public interface IWalletService
 
     Task<List<LedgerEntry>> GetHistoryAsync(
         Guid walletId);
+
+    Task<bool> ReserveAsync(
+        Guid walletId,
+        decimal amount,
+        Guid paymentId,
+        Guid actorId);
+
+    Task CaptureAsync(
+        Guid paymentId,
+        Guid actorId);
+
+    Task ReleaseAsync(
+        Guid paymentId,
+        Guid actorId);
 }
