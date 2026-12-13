@@ -54,8 +54,8 @@ public class AccountRepository : IAccountRepository
     }
     public async Task<Account?> GetByEmailAsync(
     string email)
-{
-    return await _db.Accounts
-        .SingleOrDefaultAsync(a => a.Email == email);
-}
+    {
+        return await _db.Accounts
+            .SingleOrDefaultAsync(a => a.Email == email);
+    }
 }

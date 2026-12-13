@@ -57,14 +57,14 @@ public class AccountServiceTests
 
     // Create test registration request
 
-   private static RegisterRequest NewRequest()
-{
-    return new RegisterRequest(
-        "Test Customer",
-        $"{Guid.NewGuid()}@example.com",
-        "01012345678",
-        Guid.NewGuid().ToString("N"));
-}
+    private static RegisterRequest NewRequest()
+    {
+        return new RegisterRequest(
+            "Test Customer",
+            $"{Guid.NewGuid()}@example.com",
+            "01012345678",
+            Guid.NewGuid().ToString("N"));
+    }
 
     // Create test staff member
 
@@ -239,63 +239,63 @@ public class AccountServiceTests
             result.VerificationLevel);
     }
     [Fact]
-public async Task Login_ShouldAcceptCorrectPassword()
-{
-    await using var db = CreateDb();
+    public async Task Login_ShouldAcceptCorrectPassword()
+    {
+        await using var db = CreateDb();
 
-    var service = CreateService(db);
-    var request = NewRequest();
+        var service = CreateService(db);
+        var request = NewRequest();
 
-    var registered = await service.RegisterAsync(request);
+        var registered = await service.RegisterAsync(request);
 
-    var account = await service.AuthenticateAsync(
-        new LoginRequest(
-            request.Email,
-            request.Password));
+        var account = await service.AuthenticateAsync(
+            new LoginRequest(
+                request.Email,
+                request.Password));
 
-    Assert.NotNull(account);
-    Assert.Equal(registered.Id, account.Id);
-}
-[Fact]
-public async Task Login_ShouldRejectWrongPassword()
-{
-    await using var db = CreateDb();
+        Assert.NotNull(account);
+        Assert.Equal(registered.Id, account.Id);
+    }
+    [Fact]
+    public async Task Login_ShouldRejectWrongPassword()
+    {
+        await using var db = CreateDb();
 
-    var service = CreateService(db);
-    var request = NewRequest();
+        var service = CreateService(db);
+        var request = NewRequest();
 
-    await service.RegisterAsync(request);
+        await service.RegisterAsync(request);
 
-    var account = await service.AuthenticateAsync(
-        new LoginRequest(
-            request.Email,
-            Guid.NewGuid().ToString("N")));
+        var account = await service.AuthenticateAsync(
+            new LoginRequest(
+                request.Email,
+                Guid.NewGuid().ToString("N")));
 
-    Assert.Null(account);
-}
-[Fact]
-public async Task Register_ShouldStorePasswordHash()
-{
-    await using var db = CreateDb();
+        Assert.Null(account);
+    }
+    [Fact]
+    public async Task Register_ShouldStorePasswordHash()
+    {
+        await using var db = CreateDb();
 
-    var service = CreateService(db);
-    var request = NewRequest();
+        var service = CreateService(db);
+        var request = NewRequest();
 
-    var registered = await service.RegisterAsync(request);
+        var registered = await service.RegisterAsync(request);
 
-    var account = await db.Accounts.SingleAsync(
-        a => a.Id == registered.Id);
+        var account = await db.Accounts.SingleAsync(
+            a => a.Id == registered.Id);
 
-    Assert.False(
-        string.IsNullOrWhiteSpace(account.PasswordHash));
+        Assert.False(
+            string.IsNullOrWhiteSpace(account.PasswordHash));
 
-    Assert.NotEqual(
-        request.Password,
-        account.PasswordHash);
+        Assert.NotEqual(
+            request.Password,
+            account.PasswordHash);
 
-    Assert.True(
-        AccountPasswords.Verify(
-            account,
-            request.Password));
-}
+        Assert.True(
+            AccountPasswords.Verify(
+                account,
+                request.Password));
+    }
 }

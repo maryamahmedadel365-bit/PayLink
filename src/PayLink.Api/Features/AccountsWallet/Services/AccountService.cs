@@ -354,23 +354,23 @@ public class AccountService : IAccountService
     }
     public async Task<Account?> AuthenticateAsync(
     LoginRequest request)
-{
-    if (string.IsNullOrWhiteSpace(request.Email) ||
-        string.IsNullOrWhiteSpace(request.Password))
     {
-        return null;
+        if (string.IsNullOrWhiteSpace(request.Email) ||
+            string.IsNullOrWhiteSpace(request.Password))
+        {
+            return null;
+        }
+
+        var email = request.Email.Trim().ToLowerInvariant();
+
+        var account = await _accounts.GetByEmailAsync(email);
+
+        if (account == null ||
+            !AccountPasswords.Verify(account, request.Password))
+        {
+            return null;
+        }
+
+        return account;
     }
-
-    var email = request.Email.Trim().ToLowerInvariant();
-
-    var account = await _accounts.GetByEmailAsync(email);
-
-    if (account == null ||
-        !AccountPasswords.Verify(account, request.Password))
-    {
-        return null;
-    }
-
-    return account;
-}
 }

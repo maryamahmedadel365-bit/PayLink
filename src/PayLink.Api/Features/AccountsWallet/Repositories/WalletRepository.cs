@@ -105,32 +105,32 @@ public class WalletRepository : IWalletRepository
         _db.AuditLogs.Add(auditLog);
     }
     public async Task<Wallet> LockWalletAsync(Guid walletId)
-{
-    if (_db.Database.CurrentTransaction == null)
     {
-        throw new InvalidOperationException(
-            "Wallet locking requires a transaction.");
-    }
+        if (_db.Database.CurrentTransaction == null)
+        {
+            throw new InvalidOperationException(
+                "Wallet locking requires a transaction.");
+        }
 
-    var wallets = await _db.Wallets
-        .FromSqlInterpolated(
-            $@"SELECT * FROM ""Wallets""
+        var wallets = await _db.Wallets
+            .FromSqlInterpolated(
+                $@"SELECT * FROM ""Wallets""
                WHERE ""Id"" = {walletId}
                FOR UPDATE")
-        .AsNoTracking()
-        .ToListAsync();
+            .AsNoTracking()
+            .ToListAsync();
 
-    return wallets.SingleOrDefault()
-        ?? throw new KeyNotFoundException(
-            "Wallet not found.");
-}
-public async Task<LedgerEntry?> GetCommissionAsync(
-    Guid paymentId)
-{
-    return await _db.LedgerEntries
-        .AsNoTracking()
-        .SingleOrDefaultAsync(e =>
-            e.PaymentId == paymentId &&
-            e.Type == LedgerEntryType.Commission);
-}
+        return wallets.SingleOrDefault()
+            ?? throw new KeyNotFoundException(
+                "Wallet not found.");
+    }
+    public async Task<LedgerEntry?> GetCommissionAsync(
+        Guid paymentId)
+    {
+        return await _db.LedgerEntries
+            .AsNoTracking()
+            .SingleOrDefaultAsync(e =>
+                e.PaymentId == paymentId &&
+                e.Type == LedgerEntryType.Commission);
+    }
 }

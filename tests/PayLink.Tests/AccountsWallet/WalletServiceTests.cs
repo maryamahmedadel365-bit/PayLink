@@ -157,397 +157,397 @@ public class WalletServiceTests
         Assert.Equal(0m, balance.AvailableBalance);
     }
     [Fact]
-public async Task ReserveAndCapture_ShouldDeductMoneyOnce()
-{
-    await using var db = CreateDb();
-
-    var ids = await CreateWalletAsync(db);
-    var service = CreateService(db);
-
-    await service.TopUpAsync(
-        ids.WalletId,
-        1000m,
-        TopUpSource.Card,
-        Guid.NewGuid(),
-        ids.AccountId);
-
-    var paymentId = Guid.NewGuid();
-
-    var reserved = await service.ReserveAsync(
-        ids.WalletId,
-        352.50m,
-        paymentId,
-        ids.AccountId);
-
-    Assert.True(reserved);
-
-    // Repeat the same reservation
-
-    Assert.True(await service.ReserveAsync(
-        ids.WalletId,
-        352.50m,
-        paymentId,
-        ids.AccountId));
-
-    var balance = await service.GetBalanceAsync(
-        ids.WalletId);
-
-    Assert.Equal(647.50m, balance.AvailableBalance);
-    Assert.Equal(352.50m, balance.HeldBalance);
-
-    // Capture twice
-
-    await service.CaptureAsync(
-        paymentId, ids.AccountId);
-
-    await service.CaptureAsync(
-        paymentId, ids.AccountId);
-
-    balance = await service.GetBalanceAsync(
-        ids.WalletId);
-
-    Assert.Equal(647.50m, balance.AvailableBalance);
-    Assert.Equal(0m, balance.HeldBalance);
-
-    var hold = await db.Holds.SingleAsync(
-        h => h.PaymentId == paymentId);
-
-    Assert.Equal(HoldStatus.Captured, hold.Status);
-
-    Assert.Single(await db.LedgerEntries
-        .Where(e => e.PaymentId == paymentId &&
-                    e.Type == LedgerEntryType.Capture)
-        .ToListAsync());
-
-    await Assert.ThrowsAsync<InvalidOperationException>(
-        () => service.ReleaseAsync(
-            paymentId, ids.AccountId));
-}
-[Fact]
-public async Task ReserveAndRelease_ShouldRestoreBalance()
-{
-    await using var db = CreateDb();
-
-    var ids = await CreateWalletAsync(db);
-    var service = CreateService(db);
-
-    await service.TopUpAsync(
-        ids.WalletId,
-        1000m,
-        TopUpSource.Card,
-        Guid.NewGuid(),
-        ids.AccountId);
-
-    var paymentId = Guid.NewGuid();
-
-    Assert.True(await service.ReserveAsync(
-        ids.WalletId,
-        352.50m,
-        paymentId,
-        ids.AccountId));
-
-    await service.ReleaseAsync(
-        paymentId, ids.AccountId);
-
-    // Duplicate release
-
-    await service.ReleaseAsync(
-        paymentId, ids.AccountId);
-
-    var balance = await service.GetBalanceAsync(
-        ids.WalletId);
-
-    Assert.Equal(1000m, balance.AvailableBalance);
-    Assert.Equal(0m, balance.HeldBalance);
-
-    var hold = await db.Holds.SingleAsync(
-        h => h.PaymentId == paymentId);
-
-    Assert.Equal(HoldStatus.Released, hold.Status);
-
-    await Assert.ThrowsAsync<InvalidOperationException>(
-        () => service.CaptureAsync(
-            paymentId, ids.AccountId));
-}
-[Fact]
-public async Task Reserve_ShouldRejectInsufficientBalance()
-{
-    await using var db = CreateDb();
-
-    var ids = await CreateWalletAsync(db);
-    var service = CreateService(db);
-
-    await service.TopUpAsync(
-        ids.WalletId,
-        100m,
-        TopUpSource.Card,
-        Guid.NewGuid(),
-        ids.AccountId);
-
-    var paymentId = Guid.NewGuid();
-
-    var result = await service.ReserveAsync(
-        ids.WalletId,
-        200m,
-        paymentId,
-        ids.AccountId);
-
-    Assert.False(result);
-
-    var balance = await service.GetBalanceAsync(
-        ids.WalletId);
-
-    Assert.Equal(100m, balance.AvailableBalance);
-    Assert.Equal(0m, balance.HeldBalance);
-
-    Assert.False(await db.Holds.AnyAsync(
-        h => h.PaymentId == paymentId));
-}
-[Fact]
-public async Task ConcurrentPayments_ShouldNotOverspend()
-{
-    await using var setupDb = CreateDb();
-
-    var ids = await CreateWalletAsync(setupDb);
-    var setupService = CreateService(setupDb);
-
-    await setupService.TopUpAsync(
-        ids.WalletId,
-        100m,
-        TopUpSource.Card,
-        Guid.NewGuid(),
-        ids.AccountId);
-
-    // Separate contexts for concurrent operations
-
-    await using var db1 = CreateDb();
-    await using var db2 = CreateDb();
-
-    var service1 = CreateService(db1);
-    var service2 = CreateService(db2);
-
-    var payment1 = Guid.NewGuid();
-    var payment2 = Guid.NewGuid();
-
-    // Execute both reservations concurrently
-
-    var results = await Task.WhenAll(
-        service1.ReserveAsync(
-            ids.WalletId,
-            80m,
-            payment1,
-            ids.AccountId),
-
-        service2.ReserveAsync(
-            ids.WalletId,
-            80m,
-            payment2,
-            ids.AccountId)
-    );
-
-    // Exactly one succeeds
-
-    Assert.Single(results.Where(r => r));
-
-    Assert.Single(results.Where(r => !r));
-
-    // Verify final database state
-
-    await using var verifyDb = CreateDb();
-
-    var verifyService = CreateService(verifyDb);
-
-    var balance = await verifyService
-        .GetBalanceAsync(ids.WalletId);
-
-    Assert.Equal(20m, balance.AvailableBalance);
-    Assert.Equal(80m, balance.HeldBalance);
-
-    var holds = await verifyDb.Holds
-        .Where(h => h.WalletId == ids.WalletId &&
-                    h.Status == HoldStatus.Active)
-        .ToListAsync();
-
-    Assert.Single(holds);
-
-    Assert.True(balance.AvailableBalance >= 0m);
-}
-private static async Task<Guid> CreateAgentWalletAsync(
-    PayLinkDbContext db)
-{
-    var agent = new Agent
+    public async Task ReserveAndCapture_ShouldDeductMoneyOnce()
     {
-        Name = "Test Agent",
-        Email = $"{Guid.NewGuid()}@example.com",
-        Phone = "01012345678",
-        AgentCode = Guid.NewGuid().ToString(),
-        TerminalId = Guid.NewGuid().ToString()
-    };
+        await using var db = CreateDb();
 
-    var wallet = new Wallet
+        var ids = await CreateWalletAsync(db);
+        var service = CreateService(db);
+
+        await service.TopUpAsync(
+            ids.WalletId,
+            1000m,
+            TopUpSource.Card,
+            Guid.NewGuid(),
+            ids.AccountId);
+
+        var paymentId = Guid.NewGuid();
+
+        var reserved = await service.ReserveAsync(
+            ids.WalletId,
+            352.50m,
+            paymentId,
+            ids.AccountId);
+
+        Assert.True(reserved);
+
+        // Repeat the same reservation
+
+        Assert.True(await service.ReserveAsync(
+            ids.WalletId,
+            352.50m,
+            paymentId,
+            ids.AccountId));
+
+        var balance = await service.GetBalanceAsync(
+            ids.WalletId);
+
+        Assert.Equal(647.50m, balance.AvailableBalance);
+        Assert.Equal(352.50m, balance.HeldBalance);
+
+        // Capture twice
+
+        await service.CaptureAsync(
+            paymentId, ids.AccountId);
+
+        await service.CaptureAsync(
+            paymentId, ids.AccountId);
+
+        balance = await service.GetBalanceAsync(
+            ids.WalletId);
+
+        Assert.Equal(647.50m, balance.AvailableBalance);
+        Assert.Equal(0m, balance.HeldBalance);
+
+        var hold = await db.Holds.SingleAsync(
+            h => h.PaymentId == paymentId);
+
+        Assert.Equal(HoldStatus.Captured, hold.Status);
+
+        Assert.Single(await db.LedgerEntries
+            .Where(e => e.PaymentId == paymentId &&
+                        e.Type == LedgerEntryType.Capture)
+            .ToListAsync());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ReleaseAsync(
+                paymentId, ids.AccountId));
+    }
+    [Fact]
+    public async Task ReserveAndRelease_ShouldRestoreBalance()
     {
-        AccountId = agent.Id
-    };
+        await using var db = CreateDb();
 
-    db.Agents.Add(agent);
-    db.Wallets.Add(wallet);
+        var ids = await CreateWalletAsync(db);
+        var service = CreateService(db);
 
-    await db.SaveChangesAsync();
+        await service.TopUpAsync(
+            ids.WalletId,
+            1000m,
+            TopUpSource.Card,
+            Guid.NewGuid(),
+            ids.AccountId);
 
-    return wallet.Id;
-}
-private static async Task<Guid> CreateCapturedPaymentAsync(
-    WalletService service,
-    Guid walletId,
-    Guid accountId)
-{
-    await service.TopUpAsync(
-        walletId,
-        1000m,
-        TopUpSource.Card,
-        Guid.NewGuid(),
-        accountId);
+        var paymentId = Guid.NewGuid();
 
-    var paymentId = Guid.NewGuid();
+        Assert.True(await service.ReserveAsync(
+            ids.WalletId,
+            352.50m,
+            paymentId,
+            ids.AccountId));
 
-    Assert.True(await service.ReserveAsync(
-        walletId,
-        352.50m,
-        paymentId,
-        accountId));
+        await service.ReleaseAsync(
+            paymentId, ids.AccountId);
 
-    await service.CaptureAsync(
-        paymentId,
-        accountId);
+        // Duplicate release
 
-    return paymentId;
-}
-[Fact]
-public async Task Commission_ShouldCreditAgentOnlyOnce()
-{
-    await using var db = CreateDb();
+        await service.ReleaseAsync(
+            paymentId, ids.AccountId);
 
-    var ids = await CreateWalletAsync(db);
-    var agentWalletId = await CreateAgentWalletAsync(db);
+        var balance = await service.GetBalanceAsync(
+            ids.WalletId);
 
-    var service = CreateService(db);
+        Assert.Equal(1000m, balance.AvailableBalance);
+        Assert.Equal(0m, balance.HeldBalance);
 
-    var paymentId = await CreateCapturedPaymentAsync(
-        service,
-        ids.WalletId,
-        ids.AccountId);
+        var hold = await db.Holds.SingleAsync(
+            h => h.PaymentId == paymentId);
 
-    // First commission
+        Assert.Equal(HoldStatus.Released, hold.Status);
 
-    await service.CreditCommissionAsync(
-        agentWalletId,
-        1.00m,
-        paymentId,
-        ids.AccountId);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.CaptureAsync(
+                paymentId, ids.AccountId));
+    }
+    [Fact]
+    public async Task Reserve_ShouldRejectInsufficientBalance()
+    {
+        await using var db = CreateDb();
 
-    // Duplicate commission
+        var ids = await CreateWalletAsync(db);
+        var service = CreateService(db);
 
-    await service.CreditCommissionAsync(
-        agentWalletId,
-        1.00m,
-        paymentId,
-        ids.AccountId);
+        await service.TopUpAsync(
+            ids.WalletId,
+            100m,
+            TopUpSource.Card,
+            Guid.NewGuid(),
+            ids.AccountId);
 
-    var balance = await service.GetBalanceAsync(
-        agentWalletId);
+        var paymentId = Guid.NewGuid();
 
-    Assert.Equal(1.00m, balance.AvailableBalance);
-    Assert.Equal(0m, balance.HeldBalance);
+        var result = await service.ReserveAsync(
+            ids.WalletId,
+            200m,
+            paymentId,
+            ids.AccountId);
 
-    Assert.Single(await db.LedgerEntries
-        .Where(e =>
-            e.PaymentId == paymentId &&
-            e.Type == LedgerEntryType.Commission)
-        .ToListAsync());
+        Assert.False(result);
 
-    Assert.Single(await db.AuditLogs
-        .Where(a =>
-            a.EntityId == paymentId &&
-            a.Action == "CreditCommission")
-        .ToListAsync());
-}
-[Fact]
-public async Task Commission_ShouldRejectUncapturedPayment()
-{
-    await using var db = CreateDb();
+        var balance = await service.GetBalanceAsync(
+            ids.WalletId);
 
-    var ids = await CreateWalletAsync(db);
-    var agentWalletId = await CreateAgentWalletAsync(db);
+        Assert.Equal(100m, balance.AvailableBalance);
+        Assert.Equal(0m, balance.HeldBalance);
 
-    var service = CreateService(db);
+        Assert.False(await db.Holds.AnyAsync(
+            h => h.PaymentId == paymentId));
+    }
+    [Fact]
+    public async Task ConcurrentPayments_ShouldNotOverspend()
+    {
+        await using var setupDb = CreateDb();
 
-    await service.TopUpAsync(
-        ids.WalletId,
-        1000m,
-        TopUpSource.Card,
-        Guid.NewGuid(),
-        ids.AccountId);
+        var ids = await CreateWalletAsync(setupDb);
+        var setupService = CreateService(setupDb);
 
-    var paymentId = Guid.NewGuid();
+        await setupService.TopUpAsync(
+            ids.WalletId,
+            100m,
+            TopUpSource.Card,
+            Guid.NewGuid(),
+            ids.AccountId);
 
-    Assert.True(await service.ReserveAsync(
-        ids.WalletId,
-        352.50m,
-        paymentId,
-        ids.AccountId));
+        // Separate contexts for concurrent operations
 
-    // Payment is held but not captured
+        await using var db1 = CreateDb();
+        await using var db2 = CreateDb();
 
-    await Assert.ThrowsAsync<InvalidOperationException>(
-        () => service.CreditCommissionAsync(
+        var service1 = CreateService(db1);
+        var service2 = CreateService(db2);
+
+        var payment1 = Guid.NewGuid();
+        var payment2 = Guid.NewGuid();
+
+        // Execute both reservations concurrently
+
+        var results = await Task.WhenAll(
+            service1.ReserveAsync(
+                ids.WalletId,
+                80m,
+                payment1,
+                ids.AccountId),
+
+            service2.ReserveAsync(
+                ids.WalletId,
+                80m,
+                payment2,
+                ids.AccountId)
+        );
+
+        // Exactly one succeeds
+
+        Assert.Single(results, r => r);
+
+        Assert.Single(results, r => !r);
+
+        // Verify final database state
+
+        await using var verifyDb = CreateDb();
+
+        var verifyService = CreateService(verifyDb);
+
+        var balance = await verifyService
+            .GetBalanceAsync(ids.WalletId);
+
+        Assert.Equal(20m, balance.AvailableBalance);
+        Assert.Equal(80m, balance.HeldBalance);
+
+        var holds = await verifyDb.Holds
+            .Where(h => h.WalletId == ids.WalletId &&
+                        h.Status == HoldStatus.Active)
+            .ToListAsync();
+
+        Assert.Single(holds);
+
+        Assert.True(balance.AvailableBalance >= 0m);
+    }
+    private static async Task<Guid> CreateAgentWalletAsync(
+        PayLinkDbContext db)
+    {
+        var agent = new Agent
+        {
+            Name = "Test Agent",
+            Email = $"{Guid.NewGuid()}@example.com",
+            Phone = "01012345678",
+            AgentCode = Guid.NewGuid().ToString(),
+            TerminalId = Guid.NewGuid().ToString()
+        };
+
+        var wallet = new Wallet
+        {
+            AccountId = agent.Id
+        };
+
+        db.Agents.Add(agent);
+        db.Wallets.Add(wallet);
+
+        await db.SaveChangesAsync();
+
+        return wallet.Id;
+    }
+    private static async Task<Guid> CreateCapturedPaymentAsync(
+        WalletService service,
+        Guid walletId,
+        Guid accountId)
+    {
+        await service.TopUpAsync(
+            walletId,
+            1000m,
+            TopUpSource.Card,
+            Guid.NewGuid(),
+            accountId);
+
+        var paymentId = Guid.NewGuid();
+
+        Assert.True(await service.ReserveAsync(
+            walletId,
+            352.50m,
+            paymentId,
+            accountId));
+
+        await service.CaptureAsync(
+            paymentId,
+            accountId);
+
+        return paymentId;
+    }
+    [Fact]
+    public async Task Commission_ShouldCreditAgentOnlyOnce()
+    {
+        await using var db = CreateDb();
+
+        var ids = await CreateWalletAsync(db);
+        var agentWalletId = await CreateAgentWalletAsync(db);
+
+        var service = CreateService(db);
+
+        var paymentId = await CreateCapturedPaymentAsync(
+            service,
+            ids.WalletId,
+            ids.AccountId);
+
+        // First commission
+
+        await service.CreditCommissionAsync(
             agentWalletId,
             1.00m,
             paymentId,
-            ids.AccountId));
+            ids.AccountId);
 
-    var balance = await service.GetBalanceAsync(
-        agentWalletId);
+        // Duplicate commission
 
-    Assert.Equal(0m, balance.AvailableBalance);
-}
-[Fact]
-public async Task Commission_ShouldRejectDifferentAgent()
-{
-    await using var db = CreateDb();
-
-    var ids = await CreateWalletAsync(db);
-
-    var agentWallet1 = await CreateAgentWalletAsync(db);
-    var agentWallet2 = await CreateAgentWalletAsync(db);
-
-    var service = CreateService(db);
-
-    var paymentId = await CreateCapturedPaymentAsync(
-        service,
-        ids.WalletId,
-        ids.AccountId);
-
-    await service.CreditCommissionAsync(
-        agentWallet1,
-        1.00m,
-        paymentId,
-        ids.AccountId);
-
-    await Assert.ThrowsAsync<InvalidOperationException>(
-        () => service.CreditCommissionAsync(
-            agentWallet2,
+        await service.CreditCommissionAsync(
+            agentWalletId,
             1.00m,
+            paymentId,
+            ids.AccountId);
+
+        var balance = await service.GetBalanceAsync(
+            agentWalletId);
+
+        Assert.Equal(1.00m, balance.AvailableBalance);
+        Assert.Equal(0m, balance.HeldBalance);
+
+        Assert.Single(await db.LedgerEntries
+            .Where(e =>
+                e.PaymentId == paymentId &&
+                e.Type == LedgerEntryType.Commission)
+            .ToListAsync());
+
+        Assert.Single(await db.AuditLogs
+            .Where(a =>
+                a.EntityId == paymentId &&
+                a.Action == "CreditCommission")
+            .ToListAsync());
+    }
+    [Fact]
+    public async Task Commission_ShouldRejectUncapturedPayment()
+    {
+        await using var db = CreateDb();
+
+        var ids = await CreateWalletAsync(db);
+        var agentWalletId = await CreateAgentWalletAsync(db);
+
+        var service = CreateService(db);
+
+        await service.TopUpAsync(
+            ids.WalletId,
+            1000m,
+            TopUpSource.Card,
+            Guid.NewGuid(),
+            ids.AccountId);
+
+        var paymentId = Guid.NewGuid();
+
+        Assert.True(await service.ReserveAsync(
+            ids.WalletId,
+            352.50m,
             paymentId,
             ids.AccountId));
 
-    var balance1 = await service.GetBalanceAsync(
-        agentWallet1);
+        // Payment is held but not captured
 
-    var balance2 = await service.GetBalanceAsync(
-        agentWallet2);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.CreditCommissionAsync(
+                agentWalletId,
+                1.00m,
+                paymentId,
+                ids.AccountId));
 
-    Assert.Equal(1.00m, balance1.AvailableBalance);
-    Assert.Equal(0m, balance2.AvailableBalance);
-}
+        var balance = await service.GetBalanceAsync(
+            agentWalletId);
+
+        Assert.Equal(0m, balance.AvailableBalance);
+    }
+    [Fact]
+    public async Task Commission_ShouldRejectDifferentAgent()
+    {
+        await using var db = CreateDb();
+
+        var ids = await CreateWalletAsync(db);
+
+        var agentWallet1 = await CreateAgentWalletAsync(db);
+        var agentWallet2 = await CreateAgentWalletAsync(db);
+
+        var service = CreateService(db);
+
+        var paymentId = await CreateCapturedPaymentAsync(
+            service,
+            ids.WalletId,
+            ids.AccountId);
+
+        await service.CreditCommissionAsync(
+            agentWallet1,
+            1.00m,
+            paymentId,
+            ids.AccountId);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.CreditCommissionAsync(
+                agentWallet2,
+                1.00m,
+                paymentId,
+                ids.AccountId));
+
+        var balance1 = await service.GetBalanceAsync(
+            agentWallet1);
+
+        var balance2 = await service.GetBalanceAsync(
+            agentWallet2);
+
+        Assert.Equal(1.00m, balance1.AvailableBalance);
+        Assert.Equal(0m, balance2.AvailableBalance);
+    }
 
 }

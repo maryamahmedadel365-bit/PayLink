@@ -5,13 +5,13 @@ namespace PayLink.Api.Features.AccountsWallet.Models;
 public class Customer : Account
 {
     public VerificationLevel VerificationLevel
-        { get; private set; } = VerificationLevel.Basic;
+    { get; private set; } = VerificationLevel.Basic;
 
     public AccountStatus Status
-        { get; private set; } = AccountStatus.Active;
+    { get; private set; } = AccountStatus.Active;
 
     public DateTime? BlockedUntil
-        { get; private set; }
+    { get; private set; }
 
     public void UpgradeToVerified()
     {
