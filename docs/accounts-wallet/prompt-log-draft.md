@@ -1,0 +1,16 @@
+# Maryam Ahmed — Phase 2 prompt log additions (review before appending)
+
+Append verified entries to the existing `docs/prompt-log.md`; do not overwrite other members' work. Replace Author with your name. Prompts shown in quotation marks are actual short messages; other prompts are contextual summaries and must be labeled as such. Verdicts below distinguish observed corrections from proposed fixes; accept only after checking your branch and test output. The brief requires at least five new entries and at least five rejected/fixed suggestions for the team, not invented evidence.
+
+| Date | Author | Stage | Tool | Prompt | Answer summary | Verdict / evidence |
+|---|---|---|---|---|---|---|
+| 2026-12-11 | Maryam Ahmed| Implementation planning | ChatGPT | "iam Maryam Ahmed make step by step explanation of my tasks and how could i make them" | Feature-based implementation sequence | Review: matches ownership; shared CI and deployment remain Person 4 coordination. |
+| 2026-12-13 | Maryam Ahmed | Money unit tests | ChatGPT | Context: implement Money tests and fix compile error | xUnit tests for decimal operations | Fixed in conversation: generic `Assert.Throws<ArgumentException>` had HTML entity escaping; corrected syntax. Verify actual passing commit. |
+| 2026-12-13 | Maryam Ahmed| DB migration / PowerShell | ChatGPT | Context: pasted MSB1001 and git add errors | Package setup, migrations and separate commands | Fixed workflow: copy commands separately; merged commands caused real errors. Database output subsequently confirmed 10 tables, 7 passing tests and commit f8d220b. |
+| 2026-12-13 | Maryam Ahmed| Repository | ChatGPT | "done" (continue previous plan) | Ledger aggregation, repository interfaces, no per-row SaveChanges | Review/fix: existence check alone not sufficient; row locking and uniqueness added in later instructions. Verify in code. |
+| 2026-12-13 | Maryam Ahmed | Wallet implementation | ChatGPT | "rewrire wallet service" | Complete TopUp/GetBalance/GetHistory and reusable amount validator | Review/fix: do not label a merged implementation as genuine RED/GREEN/REFACTOR; verify actual commits and test failure reasons. |
+| 2026-12-13 |Maryam Ahmed | Commission | ChatGPT | "done" (continue implementation) | Credit commission after capture; lock two wallets and prevent duplicate credit | Review: recipient and amount must be validated by payment/fee module; do not compute 40% again in WalletService. |
+| 2026-12-13 | Maryam Ahmed | Authentication | ChatGPT | "make 2 controllers file" | Replace demo actor headers with bearer identity, add role/owner checks | Fixed in supplied controller design: old header could be spoofed; agent cash response no longer exposes customer balance. Verify smoke test before marking accepted. |
+| 2026-12-13 | Maryam Ahmed | Finalization | ChatGPT | "done make the other steps all" | Admin bootstrap, HTTPS, smoke tests, coverage and CI handoff | Proposed fixes: no default admin password; scope coverage instead of using whole assembly rate; reject plain HTTP for demo; no overwriting shared CI. Record actual changes and test output. |
+
+Do not include password hashes, real credentials, actual bearer tokens or personal account records in this log. Record only real results. The student brief grades critique and understanding of committed code, not volume of AI-generated text.

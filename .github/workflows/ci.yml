@@ -1,4 +1,3 @@
-
 name: PayLink CI
 
 on: [push, pull_request]
@@ -7,7 +6,30 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16
+
+        env:
+          POSTGRES_USER: paylink
+          POSTGRES_PASSWORD: paylink_ci
+          POSTGRES_DB: paylink_wallet_test
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U paylink -d paylink_wallet_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      ConnectionStrings__DefaultConnection: "Host=localhost;Port=5432;Database=paylink_wallet_test;Username=paylink;Password=paylink_ci"
+      PAYLINK_TEST_CONNECTION: "Host=localhost;Port=5432;Database=paylink_wallet_test;Username=paylink;Password=paylink_ci"
+
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -19,11 +41,34 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore PayLink.sln
 
+      - name: Install EF Core CLI
+        run: dotnet tool install dotnet-ef --tool-path ./.ci-tools --version 10.0.15
+
       - name: Lint
         run: dotnet format PayLink.sln --verify-no-changes --no-restore
 
       - name: Build
         run: dotnet build PayLink.sln --no-restore --configuration Release
 
-      - name: Test
-        run: dotnet test PayLink.sln --no-build --configuration Release
+      - name: Apply database migrations
+        run: |
+          ./.ci-tools/dotnet-ef database update \
+            --project src/PayLink.Api \
+            --startup-project src/PayLink.Api \
+            --configuration Release \
+            --no-build
+
+      - name: Test with code coverage
+        run: |
+          dotnet test PayLink.sln \
+            --no-build \
+            --configuration Release \
+            --collect:"XPlat Code Coverage" \
+            --results-directory ./TestResults
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage
+          path: TestResults/**/coverage.cobertura.xml
