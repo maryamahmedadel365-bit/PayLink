@@ -124,4 +124,13 @@ public class WalletRepository : IWalletRepository
         ?? throw new KeyNotFoundException(
             "Wallet not found.");
 }
+public async Task<LedgerEntry?> GetCommissionAsync(
+    Guid paymentId)
+{
+    return await _db.LedgerEntries
+        .AsNoTracking()
+        .SingleOrDefaultAsync(e =>
+            e.PaymentId == paymentId &&
+            e.Type == LedgerEntryType.Commission);
+}
 }

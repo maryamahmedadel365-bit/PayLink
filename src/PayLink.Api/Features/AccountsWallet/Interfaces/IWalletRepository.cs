@@ -15,7 +15,7 @@ public interface IWalletRepository
     Task<List<LedgerEntry>> GetHistoryAsync(Guid walletId);
     Task<Wallet> LockWalletAsync(Guid walletId);
     Task<Hold?> GetHoldAsync(Guid paymentId);
-
+    Task<LedgerEntry?> GetCommissionAsync(Guid paymentId);
     Task<TopUp?> GetTopUpAsync(Guid topUpId);
 
     Task<bool> LedgerEntryExistsAsync(

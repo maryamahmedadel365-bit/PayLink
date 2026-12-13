@@ -481,4 +481,121 @@ private void AddWalletAudit(
         Details = $"Amount: {amount:F2} EGP"
     });
 }
+public async Task CreditCommissionAsync(
+    Guid agentWalletId,
+    decimal amount,
+    Guid paymentId,
+    Guid actorId)
+{
+    // 1. Validate input
+
+    ValidateAmount(amount);
+
+    if (paymentId == Guid.Empty)
+    {
+        throw new ArgumentException(
+            "Payment ID is required.");
+    }
+
+    await using var transaction =
+        await _db.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted);
+
+    // 2. Find the payment hold
+
+    var hold = await _wallets.GetHoldAsync(paymentId)
+        ?? throw new KeyNotFoundException(
+            "Payment hold not found.");
+
+    // 3. Lock both wallets in a consistent order
+
+    var walletIds = new[]
+    {
+        hold.WalletId,
+        agentWalletId
+    }
+    .Distinct()
+    .OrderBy(id => id);
+
+    foreach (var walletId in walletIds)
+    {
+        await _wallets.LockWalletAsync(walletId);
+    }
+
+    // 4. Reload the latest hold status
+
+    await _db.Entry(hold).ReloadAsync();
+
+    if (hold.Status != HoldStatus.Captured)
+    {
+        throw new InvalidOperationException(
+            "Commission requires a captured payment.");
+    }
+
+    // 5. Validate actor
+
+    await EnsureActorExistsAsync(actorId);
+
+    // 6. Validate agent wallet
+
+    var agentWallet = await _wallets
+        .GetByIdAsync(agentWalletId)
+        ?? throw new KeyNotFoundException(
+            "Agent wallet not found.");
+
+    var agent = await _accounts
+        .GetAgentAsync(agentWallet.AccountId);
+
+    if (agent == null)
+    {
+        throw new InvalidOperationException(
+            "Wallet does not belong to an agent.");
+    }
+
+    // 7. Prevent duplicate commission
+
+    var existing = await _wallets
+        .GetCommissionAsync(paymentId);
+
+    if (existing != null)
+    {
+        if (existing.WalletId != agentWalletId ||
+            existing.Amount != amount)
+        {
+            throw new InvalidOperationException(
+                "Commission already credited with different details.");
+        }
+
+        await transaction.CommitAsync();
+
+        return;
+    }
+
+    // 8. Credit agent wallet
+
+    _wallets.AddLedgerEntry(new LedgerEntry
+    {
+        WalletId = agentWalletId,
+        PaymentId = paymentId,
+        ReferenceId = paymentId,
+        Type = LedgerEntryType.Commission,
+        Bucket = BalanceBucket.Available,
+        Amount = amount,
+        Reason = "Agent payment commission"
+    });
+
+    // 9. Create audit record
+
+    AddWalletAudit(
+        actorId,
+        paymentId,
+        "CreditCommission",
+        amount);
+
+    // 10. Save and commit
+
+    await _db.SaveChangesAsync();
+
+    await transaction.CommitAsync();
+}
 }

@@ -32,4 +32,9 @@ public interface IWalletService
     Task ReleaseAsync(
         Guid paymentId,
         Guid actorId);
+    Task CreditCommissionAsync(
+    Guid agentWalletId,
+    decimal amount,
+    Guid paymentId,
+    Guid actorId);
 }
