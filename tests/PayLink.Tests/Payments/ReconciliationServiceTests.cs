@@ -55,6 +55,7 @@ public class ReconciliationServiceTests
         var payment = new Payment(
             customer.Id,
             null,
+            null,
             Guid.NewGuid(),
             wallet.Id,
             "AQUACO",

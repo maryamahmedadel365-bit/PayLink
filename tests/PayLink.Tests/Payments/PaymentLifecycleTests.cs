@@ -6,7 +6,7 @@ namespace PayLink.Tests.Payments;
 public class PaymentLifecycleTests
 {
     private static Payment CreatePayment() => new(
-        Guid.NewGuid(), null, Guid.NewGuid(), Guid.NewGuid(),
+        Guid.NewGuid(), null, null, Guid.NewGuid(), Guid.NewGuid(),
         "ELECTROCO", "METER-100", 100m, 2.50m);
 
     [Fact]

@@ -429,6 +429,7 @@ public class WalletServiceTests
 
         var ids = await CreateWalletAsync(db);
         var agentWalletId = await CreateAgentWalletAsync(db);
+        var agentId = await GetWalletOwnerAsync(db, agentWalletId);
 
         var service = CreateService(db);
 
@@ -441,6 +442,7 @@ public class WalletServiceTests
 
         await service.CreditCommissionAsync(
             agentWalletId,
+            agentId,
             1.00m,
             paymentId,
             ids.AccountId);
@@ -449,6 +451,7 @@ public class WalletServiceTests
 
         await service.CreditCommissionAsync(
             agentWalletId,
+            agentId,
             1.00m,
             paymentId,
             ids.AccountId);
@@ -478,6 +481,7 @@ public class WalletServiceTests
 
         var ids = await CreateWalletAsync(db);
         var agentWalletId = await CreateAgentWalletAsync(db);
+        var agentId = await GetWalletOwnerAsync(db, agentWalletId);
 
         var service = CreateService(db);
 
@@ -501,6 +505,7 @@ public class WalletServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.CreditCommissionAsync(
                 agentWalletId,
+                agentId,
                 1.00m,
                 paymentId,
                 ids.AccountId));
@@ -519,6 +524,8 @@ public class WalletServiceTests
 
         var agentWallet1 = await CreateAgentWalletAsync(db);
         var agentWallet2 = await CreateAgentWalletAsync(db);
+        var agentId1 = await GetWalletOwnerAsync(db, agentWallet1);
+        var agentId2 = await GetWalletOwnerAsync(db, agentWallet2);
 
         var service = CreateService(db);
 
@@ -529,6 +536,7 @@ public class WalletServiceTests
 
         await service.CreditCommissionAsync(
             agentWallet1,
+            agentId1,
             1.00m,
             paymentId,
             ids.AccountId);
@@ -536,6 +544,7 @@ public class WalletServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.CreditCommissionAsync(
                 agentWallet2,
+                agentId2,
                 1.00m,
                 paymentId,
                 ids.AccountId));
@@ -548,6 +557,16 @@ public class WalletServiceTests
 
         Assert.Equal(1.00m, balance1.AvailableBalance);
         Assert.Equal(0m, balance2.AvailableBalance);
+    }
+
+    private static Task<Guid> GetWalletOwnerAsync(
+        PayLinkDbContext db,
+        Guid walletId)
+    {
+        return db.Wallets
+            .Where(wallet => wallet.Id == walletId)
+            .Select(wallet => wallet.AccountId)
+            .SingleAsync();
     }
 
 }

@@ -1,0 +1,15 @@
+  docs/issue-7-project-requirements               [m df11b1c [[34morigin/docs/issue-7-project-requirements[m] docs: add project requirements
+  docs/issue-8-user-stories                       [m 4cfee12 [[34morigin/docs/issue-8-user-stories[m] docs: add consolidated user stories
+* [32mintegration/phase2-payment-workflow             [m 9dfba0d add Microsoft.EntityFrameworkCore.InMemory library to support in-memory database instead of a real database like PostgreSQL while testing
+  main                                            [m 8c84dc9 [[34morigin/main[m: behind 10] Merge pull request #37 from maryamahmedadel365-bit/feature/accounts-wallet
+  [31mremotes/origin/HEAD                             [m -> origin/main
+  [31mremotes/origin/Phase2-Payment-Workflow          [m 23d799b add missed migration
+  [31mremotes/origin/devops/foundation                [m 4b70d70 Document application setup and testing instructions with ChatGPT assistance (#19)
+  [31mremotes/origin/doc/desgin                       [m caeccba docs: add payment state diagram with chatgpt  and plantUML assistance
+  [31mremotes/origin/docs/issue-7-project-requirements[m df11b1c docs: add project requirements
+  [31mremotes/origin/docs/issue-8-user-stories        [m 4cfee12 docs: add consolidated user stories
+  [31mremotes/origin/docs/stories-c                   [m d506d8d Document Member C user stories with ChatGPT assistance (#20)
+  [31mremotes/origin/feature/accounts-wallet          [m 4afd4b1 fixing
+  [31mremotes/origin/main                             [m 573c02f Merge pull request #38 from maryamahmedadel365-bit/Phase2-Payment-Workflow
+  [31mremotes/origin/phase1/AI_Prompt_Log             [m f2f1fbe Merge pull request #35 from maryamahmedadel365-bit/main
+  [31mremotes/origin/phase1/sequence-and-er-diagrams  [m 1095e0a Add pay-a-bill and refund sequence diagrams and ER diagram (#21)

@@ -2,6 +2,10 @@ name: PayLink CI
 
 on: [push, pull_request]
 
+concurrency:
+  group: paylink-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -50,6 +54,9 @@ jobs:
       - name: Build
         run: dotnet build PayLink.sln --no-restore --configuration Release
 
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+
       - name: Apply database migrations
         run: |
           ./.ci-tools/dotnet-ef database update \
@@ -66,9 +73,49 @@ jobs:
             --collect:"XPlat Code Coverage" \
             --results-directory ./TestResults
 
+      - name: Build API container image
+        run: docker build --tag paylink-api:${{ github.sha }} .
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: code-coverage
           path: TestResults/**/coverage.cobertura.xml
+
+  deploy-local:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-and-test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start the local Compose deployment
+        run: docker compose up --detach --build
+
+      - name: Wait for the API health check
+        shell: bash
+        run: |
+          for attempt in {1..30}; do
+            if curl --fail --silent http://localhost:8080/health > /dev/null; then
+              echo "PayLink is healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --no-color
+          exit 1
+
+      - name: Show deployed services
+        run: docker compose ps
+
+      - name: Roll back failed deployment
+        if: failure()
+        run: docker compose down --remove-orphans
+
+      - name: Stop local deployment
+        if: always()
+        run: docker compose down --remove-orphans

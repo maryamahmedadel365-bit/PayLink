@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
 using PayLink.Api.Infrastructure.Persistence;
@@ -9,6 +10,19 @@ using PayLink.Api.Features.Payments.Fraud;
 using PayLink.Api.Features.Payments.Services;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.RateLimiting;
+using PayLink.Api.Features.FeesCommissions.Interfaces;
+using PayLink.Api.Features.FeesCommissions.Handlers;
+using PayLink.Api.Features.FeesCommissions.Models;
+using PayLink.Api.Features.FeesCommissions.Repositories;
+using PayLink.Api.Features.FeesCommissions.Services;
+using PayLink.Api.Features.FeesCommissions.Strategies;
+using PayLink.Api.Infrastructure.Messaging;
+using PayLink.Api.Infrastructure.Messaging.Events;
+using PayLink.Api.Infrastructure.Web;
+using PayLink.Api.Features.Notifications.Handlers;
+using PayLink.Api.Features.Notifications.Interfaces;
+using PayLink.Api.Features.Notifications.Models;
+using PayLink.Api.Features.Notifications.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +43,8 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(
             new JsonStringEnumConverter());
     });
+
+builder.Services.AddProblemDetails();
 
 // 3. Swagger Configuration
 
@@ -62,10 +78,61 @@ builder.Services.Configure<PaymentRetryOptions>(builder.Configuration.GetSection
 builder.Services.AddScoped<RefundService>();
 builder.Services.AddScoped<PaymentOrchestrator>();
 builder.Services.AddScoped<ReconciliationService>();
-builder.Services.AddScoped<IFeeCalculator, UnconfiguredFeeCalculator>();
+builder.Services.AddScoped<
+    PayLink.Api.Features.Payments.Contracts.IFeeCalculator,
+    PaymentFeeCalculatorAdapter>();
 builder.Services.AddScoped<IBillerAdapterFactory, UnconfiguredBillerAdapterFactory>();
 builder.Services.AddSingleton<IPaymentEventPublisher, LoggingPaymentEventPublisher>();
 builder.Services.AddHostedService<UnknownPaymentRetryWorker>();
+// Fees and commissions
+
+var feeRules = builder.Configuration
+    .GetSection(FeeRulesOptions.SectionName)
+    .Get<FeeRulesOptions>() ?? new FeeRulesOptions();
+
+feeRules.Validate();
+
+var commissionActor = builder.Configuration
+    .GetSection(CommissionActorOptions.SectionName)
+    .Get<CommissionActorOptions>() ?? new CommissionActorOptions();
+
+commissionActor.Validate();
+
+builder.Services.AddSingleton(feeRules);
+builder.Services.AddSingleton(commissionActor);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IEventBus, InProcessEventBus>();
+builder.Services.AddScoped<
+    PayLink.Api.Features.FeesCommissions.Interfaces.IFeeCalculator,
+    FeeCalculator>();
+builder.Services.AddScoped<ICommissionService, CommissionService>();
+builder.Services.AddScoped<ICommissionRepository, CommissionRepository>();
+builder.Services.AddScoped<
+    IEventHandler<PaymentCompletedEvent>,
+    PaymentCompletedCommissionHandler>();
+builder.Services.AddScoped<
+    IEventHandler<PaymentCompletedEvent>,
+    PaymentCompletedNotificationHandler>();
+builder.Services.AddScoped<
+    IEventHandler<PaymentRefundedEvent>,
+    PaymentRefundedNotificationHandler>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddSingleton<MessageTemplateRenderer>();
+builder.Services.AddSingleton<INotificationChannel>(serviceProvider =>
+    new LoggingNotificationChannel(
+        NotificationChannel.Sms,
+        serviceProvider.GetRequiredService<ILogger<LoggingNotificationChannel>>()));
+builder.Services.AddSingleton<INotificationChannel>(serviceProvider =>
+    new LoggingNotificationChannel(
+        NotificationChannel.Email,
+        serviceProvider.GetRequiredService<ILogger<LoggingNotificationChannel>>()));
+builder.Services.AddSingleton<INotificationChannel>(serviceProvider =>
+    new LoggingNotificationChannel(
+        NotificationChannel.Push,
+        serviceProvider.GetRequiredService<ILogger<LoggingNotificationChannel>>()));
+builder.Services.AddScoped<IFeeStrategy, FixedFeeStrategy>();
+builder.Services.AddScoped<IFeeStrategy, PercentageFeeStrategy>();
+builder.Services.AddScoped<IFeeStrategy, TieredFeeStrategy>();
 
 // 6. Authentication
 
@@ -100,6 +167,38 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+if (app.Configuration.GetValue<bool>("PayLink:ApplyMigrations"))
+{
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var db = migrationScope.ServiceProvider
+        .GetRequiredService<PayLinkDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+await CommissionActorBootstrap.RunAsync(
+    app.Services,
+    commissionActor);
+
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var exception = context.Features
+            .Get<IExceptionHandlerFeature>()?.Error
+            ?? new InvalidOperationException("Unknown request failure.");
+        var statusCode = ApiExceptionMapping
+            .GetStatusCode(exception);
+
+        await Results.Problem(
+            statusCode: statusCode,
+            title: "The request could not be completed.",
+            detail: ApiExceptionMapping.GetDetail(
+                exception,
+                statusCode))
+            .ExecuteAsync(context);
+    });
+});
 
 // 9. Local Admin Bootstrap
 

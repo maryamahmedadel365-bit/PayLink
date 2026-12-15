@@ -9,6 +9,7 @@ services:
 
     environment:
       ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=paylink;Username=paylink;Password=paylink_dev"
+      PayLink__ApplyMigrations: "true"
 
     depends_on:
       db:
