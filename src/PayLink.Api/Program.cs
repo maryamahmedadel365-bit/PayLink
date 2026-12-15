@@ -4,6 +4,9 @@ using PayLink.Api.Infrastructure.Persistence;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
 using PayLink.Api.Features.AccountsWallet.Repositories;
 using PayLink.Api.Features.AccountsWallet.Services;
+using PayLink.Api.Features.Payments.Contracts;
+using PayLink.Api.Features.Payments.Fraud;
+using PayLink.Api.Features.Payments.Services;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -47,6 +50,22 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<
     IWalletService, WalletService>();
+
+// Payment workflow (Person 2). Replace temporary fee/biller defaults during team integration.
+builder.Services.Configure<PaymentFraudOptions>(builder.Configuration.GetSection("PayLink:Fraud"));
+builder.Services.AddScoped<IFraudRule, AccountStatusRule>();
+builder.Services.AddScoped<IFraudRule, SinglePaymentLimitRule>();
+builder.Services.AddScoped<IFraudRule, DailyLimitRule>();
+builder.Services.AddScoped<IFraudRule, VelocityRule>();
+builder.Services.AddScoped<FraudCheckService>();
+builder.Services.Configure<PaymentRetryOptions>(builder.Configuration.GetSection("PayLink:Payments"));
+builder.Services.AddScoped<RefundService>();
+builder.Services.AddScoped<PaymentOrchestrator>();
+builder.Services.AddScoped<ReconciliationService>();
+builder.Services.AddScoped<IFeeCalculator, UnconfiguredFeeCalculator>();
+builder.Services.AddScoped<IBillerAdapterFactory, UnconfiguredBillerAdapterFactory>();
+builder.Services.AddSingleton<IPaymentEventPublisher, LoggingPaymentEventPublisher>();
+builder.Services.AddHostedService<UnknownPaymentRetryWorker>();
 
 // 6. Authentication
 
