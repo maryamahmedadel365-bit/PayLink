@@ -92,38 +92,49 @@ public class PaymentOrchestratorTests
     public async Task Completed_agent_payment_publishes_trusted_agent_wallet_data_after_capture()
     {
         await using var db = CreateDb();
-        var customerId = Guid.NewGuid();
-        var agentId = Guid.NewGuid();
-        var agentWalletId = Guid.NewGuid();
+        var (customerId, customerWalletId) = await CreateWalletAsync(db);
+        var agent = new Agent
+        {
+            Name = "Test Agent",
+            Email = $"{Guid.NewGuid()}@example.com",
+            Phone = "01000000002",
+            AgentCode = Guid.NewGuid().ToString(),
+            TerminalId = Guid.NewGuid().ToString()
+        };
+        var agentWallet = new Wallet { AccountId = agent.Id };
+        db.Agents.Add(agent);
+        db.Wallets.Add(agentWallet);
+        await db.SaveChangesAsync();
+
         var wallet = new FakeWallet();
         var eventBus = new RecordingEventBus(wallet);
         var service = CreateService(
             db,
             customerId,
-            Guid.NewGuid(),
+            customerWalletId,
             new FakeBiller(BillerResultStatus.Confirmed),
             wallet,
             eventBus,
             new AccountResponse(
-                agentId,
+                agent.Id,
                 "Test Agent",
-                "agent@test.local",
+                agent.Email,
                 "01000000002",
                 "Agent",
-                agentWalletId,
+                agentWallet.Id,
                 VerificationLevel.Basic,
                 AccountStatus.Active,
                 null));
 
         var result = await service.PayAsync(
-            Request(customerId, agentId, "agent-payment-key"),
-            agentId,
+            Request(customerId, agent.Id, "agent-payment-key"),
+            agent.Id,
             CancellationToken.None);
 
         var completed = Assert.Single(eventBus.CompletedEvents);
         Assert.Equal(PaymentStatus.Completed, result.Status);
-        Assert.Equal(agentId, completed.AgentId);
-        Assert.Equal(agentWalletId, completed.AgentWalletId);
+        Assert.Equal(agent.Id, completed.AgentId);
+        Assert.Equal(agentWallet.Id, completed.AgentWalletId);
         Assert.Equal(2.50m, completed.ServiceFee);
         Assert.True(wallet.CaptureCalls > 0);
         Assert.True(eventBus.CaptureObservedBeforePublish);
@@ -157,8 +168,15 @@ public class PaymentOrchestratorTests
     private static PaymentRequest Request(
         Guid customerId,
         Guid? agentId = null,
-        string idempotencyKey = "idempotency-test-key") =>
-        new(customerId, agentId, Guid.NewGuid(), "ELECTROCO", "METER-100", 100m, idempotencyKey);
+        string? idempotencyKey = null) =>
+        new(
+            customerId,
+            agentId,
+            Guid.NewGuid(),
+            "ELECTROCO",
+            "METER-100",
+            100m,
+            idempotencyKey ?? $"idempotency-{Guid.NewGuid():N}");
 
     private static PaymentOrchestrator CreateService(PayLinkDbContext db, Guid customerId,
         Guid walletId, FakeBiller biller, FakeWallet wallet,
