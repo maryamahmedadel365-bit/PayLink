@@ -481,11 +481,13 @@ public class WalletService : IWalletService
             Details = $"Amount: {amount:F2} EGP"
         });
     }
-    public async Task CreditCommissionAsync(
+    public async Task<CommissionCreditOutcome> CreditCommissionAsync(
         Guid agentWalletId,
+        Guid agentId,
         decimal amount,
         Guid paymentId,
-        Guid actorId)
+        Guid actorId,
+        CancellationToken cancellationToken = default)
     {
         // 1. Validate input
 
@@ -497,9 +499,17 @@ public class WalletService : IWalletService
                 "Payment ID is required.");
         }
 
+        if (agentId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Agent ID is required.",
+                nameof(agentId));
+        }
+
         await using var transaction =
             await _db.Database.BeginTransactionAsync(
-                IsolationLevel.ReadCommitted);
+                IsolationLevel.ReadCommitted,
+                cancellationToken);
 
         // 2. Find the payment hold
 
@@ -546,10 +556,10 @@ public class WalletService : IWalletService
         var agent = await _accounts
             .GetAgentAsync(agentWallet.AccountId);
 
-        if (agent == null)
+        if (agent == null || agent.Id != agentId)
         {
             throw new InvalidOperationException(
-                "Wallet does not belong to an agent.");
+                "Agent wallet does not belong to the payment agent.");
         }
 
         // 7. Prevent duplicate commission
@@ -568,7 +578,7 @@ public class WalletService : IWalletService
 
             await transaction.CommitAsync();
 
-            return;
+            return CommissionCreditOutcome.AlreadyCredited;
         }
 
         // 8. Credit agent wallet
@@ -594,8 +604,9 @@ public class WalletService : IWalletService
 
         // 10. Save and commit
 
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
 
-        await transaction.CommitAsync();
+        await transaction.CommitAsync(cancellationToken);
+        return CommissionCreditOutcome.Credited;
     }
 }

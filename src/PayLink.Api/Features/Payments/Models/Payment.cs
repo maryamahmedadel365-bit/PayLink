@@ -8,6 +8,7 @@ public class Payment
     public string Reference { get; private set; } = string.Empty;
     public Guid CustomerId { get; private set; }
     public Guid? AgentId { get; private set; }
+    public Guid? AgentWalletId { get; private set; }
     public Guid ServiceId { get; private set; }
     public Guid WalletId { get; private set; }
     public string BillerCode { get; private set; } = string.Empty;
@@ -22,11 +23,19 @@ public class Payment
 
     private Payment() { }
 
-    public Payment(Guid customerId, Guid? agentId, Guid serviceId, Guid walletId,
+    public Payment(Guid customerId, Guid? agentId, Guid? agentWalletId,
+        Guid serviceId, Guid walletId,
         string billerCode, string billerAccountRef, decimal amount, decimal fee)
     {
         if (customerId == Guid.Empty || serviceId == Guid.Empty || walletId == Guid.Empty)
             throw new ArgumentException("Customer, service and wallet are required.");
+        if (agentId.HasValue != agentWalletId.HasValue ||
+            (agentId.HasValue && agentId.Value == Guid.Empty) ||
+            (agentWalletId.HasValue && agentWalletId.Value == Guid.Empty))
+        {
+            throw new ArgumentException(
+                "Agent and agent wallet must be supplied together.");
+        }
         if (amount <= 0m || amount > 9999999999999999.99m || amount != decimal.Round(amount, 2))
             throw new ArgumentOutOfRangeException(nameof(amount), "Payment amount must be between 5 and 10,000 EGP.");
         if (fee < 0m || fee != decimal.Round(fee, 2))
@@ -34,7 +43,11 @@ public class Payment
         if (string.IsNullOrWhiteSpace(billerCode) || string.IsNullOrWhiteSpace(billerAccountRef))
             throw new ArgumentException("Biller code and account reference are required.");
 
-        CustomerId = customerId; AgentId = agentId; ServiceId = serviceId; WalletId = walletId;
+        CustomerId = customerId;
+        AgentId = agentId;
+        AgentWalletId = agentWalletId;
+        ServiceId = serviceId;
+        WalletId = walletId;
         BillerCode = billerCode.Trim(); BillerAccountRef = billerAccountRef.Trim();
         Amount = amount; Fee = fee; Total = amount + fee;
         Reference = $"PL-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..28].ToUpperInvariant();

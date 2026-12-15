@@ -11,6 +11,8 @@ using PayLink.Api.Features.Payments.DTOs;
 using PayLink.Api.Features.Payments.Enums;
 using PayLink.Api.Features.Payments.Fraud;
 using PayLink.Api.Features.Payments.Models;
+using PayLink.Api.Infrastructure.Messaging;
+using PayLink.Api.Infrastructure.Messaging.Events;
 using PayLink.Api.Infrastructure.Persistence;
 
 namespace PayLink.Api.Features.Payments.Services;
@@ -44,15 +46,21 @@ public sealed class PaymentOrchestrator
     private readonly IBillerAdapterFactory _billers;
     private readonly FraudCheckService _fraud;
     private readonly IPaymentEventPublisher _events;
+    private readonly IEventBus _eventBus;
     private readonly PaymentRetryOptions _retryOptions;
     private readonly ILogger<PaymentOrchestrator> _logger;
 
     public PaymentOrchestrator(PayLinkDbContext db, IAccountService accounts, IWalletService wallet,
-        RefundService refunds, IFeeCalculator fees, IBillerAdapterFactory billers, FraudCheckService fraud, IPaymentEventPublisher events,
+        RefundService refunds, IFeeCalculator fees, IBillerAdapterFactory billers, FraudCheckService fraud,
+        IPaymentEventPublisher events, IEventBus eventBus,
         IOptions<PaymentRetryOptions> retryOptions, ILogger<PaymentOrchestrator> logger)
     {
         _db = db; _accounts = accounts; _wallet = wallet; _refunds = refunds; _fees = fees; _billers = billers;
-        _fraud = fraud; _events = events; _retryOptions = retryOptions.Value; _logger = logger;
+        _fraud = fraud;
+        _events = events;
+        _eventBus = eventBus;
+        _retryOptions = retryOptions.Value;
+        _logger = logger;
         if (_retryOptions.UnknownRetryDelayMinutes.Length == 0 ||
             _retryOptions.UnknownRetryDelayMinutes.Any(delay => delay < 1))
             throw new InvalidOperationException("Unknown retry delays must contain positive minute values.");
@@ -77,6 +85,9 @@ public sealed class PaymentOrchestrator
             .SingleOrDefaultAsync(x => x.Key == request.IdempotencyKey, cancellationToken);
         if (existing != null) return await ReplayOrResumeAsync(existing, hash, actorId, cancellationToken);
 
+        var agentWalletId = await ResolveAgentWalletIdAsync(
+            request.AgentId);
+
         var fee = await _fees.CalculateAsync(request.ServiceId, request.BillerCode, request.Amount,
             DateTime.UtcNow, cancellationToken);
         if (fee < 0m || fee != decimal.Round(fee, 2))
@@ -85,7 +96,7 @@ public sealed class PaymentOrchestrator
         var fraudDecision = await _fraud.CheckAsync(
             new FraudContext(request.CustomerId, request.Amount, customer, DateTime.UtcNow, actorId), cancellationToken);
 
-        var payment = new Payment(request.CustomerId, request.AgentId, request.ServiceId,
+        var payment = new Payment(request.CustomerId, request.AgentId, agentWalletId, request.ServiceId,
             customer.WalletId.Value, request.BillerCode, request.BillerAccountRef, request.Amount, fee);
 
         _db.Payments.Add(payment);
@@ -309,7 +320,41 @@ public sealed class PaymentOrchestrator
         {
             try
             {
-                await _events.PublishAsync(new PaymentEvent(payment.Id, eventType, DateTime.UtcNow), cancellationToken);
+                if (eventType == "PaymentCompleted")
+                {
+                    await _eventBus.PublishAsync(
+                        new PaymentCompletedEvent(
+                            EventId: Guid.NewGuid(),
+                            PaymentId: payment.Id,
+                            PaymentReference: payment.Reference,
+                            CustomerId: payment.CustomerId,
+                            AgentId: payment.AgentId,
+                            AgentWalletId: payment.AgentWalletId,
+                            ServiceFee: payment.Fee,
+                            Currency: "EGP",
+                            OccurredAt: DateTimeOffset.UtcNow,
+                            Version: 1),
+                        cancellationToken);
+                }
+                else if (eventType == "PaymentRefunded")
+                {
+                    await _eventBus.PublishAsync(
+                        new PaymentRefundedEvent(
+                            EventId: Guid.NewGuid(),
+                            PaymentId: payment.Id,
+                            PaymentReference: payment.Reference,
+                            CustomerId: payment.CustomerId,
+                            Reason: payment.FailureReason ?? "The biller refused the payment.",
+                            OccurredAt: DateTimeOffset.UtcNow,
+                            Version: 1),
+                        cancellationToken);
+                }
+                else
+                {
+                    await _events.PublishAsync(
+                        new PaymentEvent(payment.Id, eventType, DateTime.UtcNow),
+                        cancellationToken);
+                }
             }
             catch (Exception ex)
             {
@@ -385,6 +430,26 @@ public sealed class PaymentOrchestrator
         if (request.Amount <= 0m || request.Amount > 9999999999999999.99m ||
             request.Amount != decimal.Round(request.Amount, 2))
             throw new ArgumentOutOfRangeException(nameof(request.Amount), "Payment amount must be a positive EGP amount with at most two decimal places.");
+    }
+
+    private async Task<Guid?> ResolveAgentWalletIdAsync(Guid? agentId)
+    {
+        if (!agentId.HasValue)
+        {
+            return null;
+        }
+
+        var agent = await _accounts.GetAccountAsync(agentId.Value);
+        if (agent == null ||
+            agent.AccountType != "Agent" ||
+            !agent.WalletId.HasValue ||
+            agent.WalletId.Value == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "The payment agent must have a valid wallet.");
+        }
+
+        return agent.WalletId.Value;
     }
 
     private static string RequestHash(PaymentRequest request)

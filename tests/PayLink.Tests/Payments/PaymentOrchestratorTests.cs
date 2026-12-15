@@ -10,6 +10,8 @@ using PayLink.Api.Features.Payments.DTOs;
 using PayLink.Api.Features.Payments.Enums;
 using PayLink.Api.Features.Payments.Fraud;
 using PayLink.Api.Features.Payments.Services;
+using PayLink.Api.Infrastructure.Messaging;
+using PayLink.Api.Infrastructure.Messaging.Events;
 using PayLink.Api.Infrastructure.Persistence;
 
 namespace PayLink.Tests.Payments;
@@ -24,7 +26,8 @@ public class PaymentOrchestratorTests
         var walletId = Guid.NewGuid();
         var biller = new FakeBiller(BillerResultStatus.Confirmed);
         var wallet = new FakeWallet();
-        var service = CreateService(db, customerId, walletId, biller, wallet);
+        var eventBus = new RecordingEventBus(wallet);
+        var service = CreateService(db, customerId, walletId, biller, wallet, eventBus);
         var request = Request(customerId);
 
         var first = await service.PayAsync(request, customerId, CancellationToken.None);
@@ -34,6 +37,7 @@ public class PaymentOrchestratorTests
         Assert.Equal(PaymentStatus.Completed, second.Status);
         Assert.Equal(1, biller.PayCalls);
         Assert.Equal(1, wallet.ReserveCalls);
+        Assert.Single(eventBus.CompletedEvents);
     }
 
     [Fact]
@@ -44,7 +48,8 @@ public class PaymentOrchestratorTests
         var walletId = Guid.NewGuid();
         var biller = new FakeBiller(BillerResultStatus.Timeout);
         var wallet = new FakeWallet();
-        var service = CreateService(db, customerId, walletId, biller, wallet);
+        var eventBus = new RecordingEventBus(wallet);
+        var service = CreateService(db, customerId, walletId, biller, wallet, eventBus);
 
         var result = await service.PayAsync(Request(customerId), customerId, CancellationToken.None);
 
@@ -52,6 +57,7 @@ public class PaymentOrchestratorTests
         Assert.Equal(0, wallet.ReleaseCalls);
         Assert.Equal(0, wallet.CaptureCalls);
         Assert.Single(db.UnknownPaymentRetries);
+        Assert.Empty(eventBus.CompletedEvents);
     }
 
     [Fact]
@@ -62,13 +68,56 @@ public class PaymentOrchestratorTests
         var walletId = Guid.NewGuid();
         var biller = new FakeBiller(BillerResultStatus.Refused);
         var wallet = new FakeWallet();
-        var service = CreateService(db, customerId, walletId, biller, wallet);
+        var eventBus = new RecordingEventBus(wallet);
+        var service = CreateService(db, customerId, walletId, biller, wallet, eventBus);
 
         var result = await service.PayAsync(Request(customerId), customerId, CancellationToken.None);
 
         Assert.Equal(PaymentStatus.Refunded, result.Status);
         Assert.Equal(1, wallet.ReleaseCalls);
         Assert.Single(db.Refunds);
+        Assert.Empty(eventBus.CompletedEvents);
+    }
+
+    [Fact]
+    public async Task Completed_agent_payment_publishes_trusted_agent_wallet_data_after_capture()
+    {
+        await using var db = CreateDb();
+        var customerId = Guid.NewGuid();
+        var agentId = Guid.NewGuid();
+        var agentWalletId = Guid.NewGuid();
+        var wallet = new FakeWallet();
+        var eventBus = new RecordingEventBus(wallet);
+        var service = CreateService(
+            db,
+            customerId,
+            Guid.NewGuid(),
+            new FakeBiller(BillerResultStatus.Confirmed),
+            wallet,
+            eventBus,
+            new AccountResponse(
+                agentId,
+                "Test Agent",
+                "agent@test.local",
+                "01000000002",
+                "Agent",
+                agentWalletId,
+                VerificationLevel.Basic,
+                AccountStatus.Active,
+                null));
+
+        var result = await service.PayAsync(
+            Request(customerId, agentId, "agent-payment-key"),
+            agentId,
+            CancellationToken.None);
+
+        var completed = Assert.Single(eventBus.CompletedEvents);
+        Assert.Equal(PaymentStatus.Completed, result.Status);
+        Assert.Equal(agentId, completed.AgentId);
+        Assert.Equal(agentWalletId, completed.AgentWalletId);
+        Assert.Equal(2.50m, completed.ServiceFee);
+        Assert.True(wallet.CaptureCalls > 0);
+        Assert.True(eventBus.CaptureObservedBeforePublish);
     }
 
     private static PayLinkDbContext CreateDb()
@@ -78,20 +127,52 @@ public class PaymentOrchestratorTests
         return new PayLinkDbContext(options);
     }
 
-    private static PaymentRequest Request(Guid customerId) =>
-        new(customerId, null, Guid.NewGuid(), "ELECTROCO", "METER-100", 100m, "idempotency-test-key");
+    private static PaymentRequest Request(
+        Guid customerId,
+        Guid? agentId = null,
+        string idempotencyKey = "idempotency-test-key") =>
+        new(customerId, agentId, Guid.NewGuid(), "ELECTROCO", "METER-100", 100m, idempotencyKey);
 
     private static PaymentOrchestrator CreateService(PayLinkDbContext db, Guid customerId,
-        Guid walletId, FakeBiller biller, FakeWallet wallet)
+        Guid walletId, FakeBiller biller, FakeWallet wallet,
+        RecordingEventBus eventBus,
+        AccountResponse? agent = null)
     {
         var account = new FakeAccountService(new AccountResponse(customerId, "Test Customer",
             "customer@test.local", "01000000000", "Customer", walletId,
-            VerificationLevel.Basic, AccountStatus.Active, null));
+            VerificationLevel.Basic, AccountStatus.Active, null), agent);
         return new PaymentOrchestrator(db, account, wallet, new RefundService(db, wallet), new FakeFeeCalculator(),
             new FakeAdapterFactory(biller), new FraudCheckService(Array.Empty<IFraudRule>()),
             new LoggingPaymentEventPublisher(NullLogger<LoggingPaymentEventPublisher>.Instance),
+            eventBus,
             Options.Create(new PaymentRetryOptions()),
             NullLogger<PaymentOrchestrator>.Instance);
+    }
+
+    private sealed class RecordingEventBus : IEventBus
+    {
+        private readonly FakeWallet _wallet;
+
+        public List<PaymentCompletedEvent> CompletedEvents { get; } = [];
+        public bool CaptureObservedBeforePublish { get; private set; }
+
+        public RecordingEventBus(FakeWallet wallet)
+        {
+            _wallet = wallet;
+        }
+
+        public Task PublishAsync<TEvent>(
+            TEvent eventMessage,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventMessage is PaymentCompletedEvent completed)
+            {
+                CompletedEvents.Add(completed);
+                CaptureObservedBeforePublish = _wallet.CaptureCalls > 0;
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeBiller(BillerResultStatus status) : IBillerAdapter
@@ -131,13 +212,27 @@ public class PaymentOrchestratorTests
         { ReserveCalls++; return Task.FromResult(true); }
         public Task CaptureAsync(Guid paymentId, Guid actorId) { CaptureCalls++; return Task.CompletedTask; }
         public Task ReleaseAsync(Guid paymentId, Guid actorId) { ReleaseCalls++; return Task.CompletedTask; }
-        public Task CreditCommissionAsync(Guid agentWalletId, decimal amount, Guid paymentId, Guid actorId) => throw new NotImplementedException();
+        public Task<CommissionCreditOutcome> CreditCommissionAsync(
+    Guid agentWalletId,
+    Guid agentId,
+    decimal amount,
+    Guid paymentId,
+    Guid actorId,
+    CancellationToken cancellationToken = default)
+    => throw new NotImplementedException();
     }
 
-    private sealed class FakeAccountService(AccountResponse response) : IAccountService
+    private sealed class FakeAccountService(
+        AccountResponse response,
+        AccountResponse? agent) : IAccountService
     {
         public Task<AccountResponse?> GetAccountAsync(Guid accountId) =>
-            Task.FromResult<AccountResponse?>(accountId == response.Id ? response : null);
+            Task.FromResult<AccountResponse?>(
+                accountId == response.Id
+                    ? response
+                    : agent?.Id == accountId
+                        ? agent
+                        : null);
         public Task<AccountResponse> RegisterAsync(RegisterRequest request) => throw new NotImplementedException();
         public Task<AccountResponse> RegisterAgentAsync(RegisterAgentRequest request, Guid actorId) => throw new NotImplementedException();
         public Task<AccountResponse> VerifyAsync(Guid customerId, Guid actorId) => throw new NotImplementedException();

@@ -15,7 +15,7 @@ public class ReconciliationServiceTests
         var options = new DbContextOptionsBuilder<PayLinkDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new PayLinkDbContext(options);
-        var payment = new Payment(Guid.NewGuid(), null, Guid.NewGuid(), Guid.NewGuid(),
+        var payment = new Payment(Guid.NewGuid(), null, null, Guid.NewGuid(), Guid.NewGuid(),
             "AQUACO", "ACCOUNT-77", 250m, 2.50m);
         payment.TransitionTo(PaymentStatus.FundsHeld);
         payment.TransitionTo(PaymentStatus.SentToBiller);

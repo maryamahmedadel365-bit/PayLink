@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PayLink.Api.Features.AccountsWallet.DTOs;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
+using PayLink.Api.Infrastructure.Web;
 
 namespace PayLink.Api.Features.AccountsWallet.Controllers;
 
