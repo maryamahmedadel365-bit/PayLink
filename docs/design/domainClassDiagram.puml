@@ -266,6 +266,12 @@ package "Payment Processing" as PaymentProcessing {
     - event: String
     - at: DateTime
   }
+  class UnknownPaymentRetry {
+    - id: UUID
+    - attempts: int
+    - nextAttemptAt: DateTime
+    - exhausted: boolean
+  }
   class IdempotencyRecord {
     - key: String
     - requestHash: String
@@ -327,6 +333,7 @@ PaymentState <|.. RejectedState
 PaymentState <|.. RefundedState
 Payment "1" o-- "1" PaymentState : current state
 Payment "1" *-- "0..*" PaymentTransition : logs
+Payment "1" --> "0..1" UnknownPaymentRetry : retries while Unknown
 Payment "0..*" --> "1" Customer : paid by
 Payment "0..*" --> "0..1" Agent : via
 Payment "0..*" --> "1" BillerService : for

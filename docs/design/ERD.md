@@ -83,6 +83,8 @@ erDiagram
         UUID customer_id FK
         UUID agent_id FK "nullable"
         UUID service_id FK
+        UUID wallet_id FK
+        VARCHAR biller_code
         VARCHAR biller_account_ref
         DECIMAL amount
         DECIMAL fee
@@ -109,6 +111,14 @@ erDiagram
         UUID payment_id FK
         JSON response_snapshot
         DATETIME created_at
+    }
+
+    UnknownPaymentRetry {
+        UUID retry_id PK
+        UUID payment_id FK, UK
+        INTEGER attempts
+        DATETIME next_attempt_at
+        BOOLEAN exhausted
     }
 
     Refund {
@@ -190,6 +200,7 @@ erDiagram
         VARCHAR payment_reference
         DECIMAL amount
         VARCHAR status
+        DATE settlement_date
     }
 
     ReconciliationReport {
@@ -228,7 +239,9 @@ erDiagram
     Payment o|--o{ LedgerEntry : "generates"
     Payment ||--o| Hold : "reserves funds through"
     Payment ||--o| IdempotencyRecord : "is identified by"
+    Payment ||--o| UnknownPaymentRetry : "schedules Unknown queries"
     Payment ||--o{ Refund : "has refund requests"
+    Wallet ||--o{ Payment : "funds"
     Payment ||--o| Commission : "generates"
     Payment ||--o{ Notification : "triggers"
     Payment o|--o{ ReconciliationDifference : "has differences"
