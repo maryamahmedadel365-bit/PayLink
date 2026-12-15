@@ -383,6 +383,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("AgentWalletId")
                         .HasColumnType("uuid");
 
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
