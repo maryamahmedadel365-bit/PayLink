@@ -4,6 +4,7 @@ using PayLink.Api.Features.AccountsWallet.Models;
 using PayLink.Api.Features.Payments.Enums;
 using PayLink.Api.Infrastructure.Persistence;
 namespace PayLink.Api.Features.Payments.Fraud;
+
 public sealed class VelocityRule : IFraudRule
 {
     private readonly PayLinkDbContext _db;
@@ -23,8 +24,11 @@ public sealed class VelocityRule : IFraudRule
             customer.Block(context.Now.AddMinutes(_options.VelocityBlockMinutes));
             _db.AuditLogs.Add(new AuditLog
             {
-                ActorId = context.ActorId, Action = "VelocityBlock", EntityType = "Customer",
-                EntityId = context.CustomerId, Reason = $"More than {_options.VelocityMaximumPayments} payment attempts in {_options.VelocityWindowSeconds} seconds",
+                ActorId = context.ActorId,
+                Action = "VelocityBlock",
+                EntityType = "Customer",
+                EntityId = context.CustomerId,
+                Reason = $"More than {_options.VelocityMaximumPayments} payment attempts in {_options.VelocityWindowSeconds} seconds",
                 Details = $"Automatically blocked for {_options.VelocityBlockMinutes} minutes."
             });
             await _db.SaveChangesAsync(cancellationToken);

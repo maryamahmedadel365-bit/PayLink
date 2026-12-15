@@ -4,6 +4,7 @@ using PayLink.Api.Features.AccountsWallet.Enums;
 using PayLink.Api.Features.Payments.Enums;
 using PayLink.Api.Infrastructure.Persistence;
 namespace PayLink.Api.Features.Payments.Fraud;
+
 public sealed class DailyLimitRule : IFraudRule
 {
     private readonly PayLinkDbContext _db;

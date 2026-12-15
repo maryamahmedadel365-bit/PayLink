@@ -1,4 +1,5 @@
 namespace PayLink.Api.Features.Payments.Fraud;
+
 public sealed class FraudCheckService
 {
     private readonly IReadOnlyList<IFraudRule> _rules;

@@ -1,5 +1,6 @@
 using PayLink.Api.Features.Payments.Enums;
 namespace PayLink.Api.Features.Payments.Models;
+
 public class PaymentTransition
 {
     public Guid Id { get; private set; } = Guid.NewGuid();

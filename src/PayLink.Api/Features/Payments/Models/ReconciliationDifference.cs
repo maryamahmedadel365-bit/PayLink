@@ -1,4 +1,5 @@
 namespace PayLink.Api.Features.Payments.Models;
+
 public class ReconciliationDifference
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
@@ -12,6 +13,8 @@ public class ReconciliationDifference
     private ReconciliationDifference() { }
     public ReconciliationDifference(Guid reportId, Guid? paymentId, string reference,
         string type, string payLinkStatus, string billerStatus)
-    { ReportId = reportId; PaymentId = paymentId; PaymentReference = reference; Type = type;
-      PayLinkStatus = payLinkStatus; BillerStatus = billerStatus; }
+    {
+        ReportId = reportId; PaymentId = paymentId; PaymentReference = reference; Type = type;
+        PayLinkStatus = payLinkStatus; BillerStatus = billerStatus;
+    }
 }

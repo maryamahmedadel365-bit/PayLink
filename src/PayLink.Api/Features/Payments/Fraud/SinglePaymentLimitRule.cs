@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 namespace PayLink.Api.Features.Payments.Fraud;
+
 public sealed class SinglePaymentLimitRule : IFraudRule
 {
     private readonly PaymentFraudOptions _options;

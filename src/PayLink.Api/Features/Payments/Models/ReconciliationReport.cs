@@ -1,4 +1,5 @@
 namespace PayLink.Api.Features.Payments.Models;
+
 public class ReconciliationReport
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
