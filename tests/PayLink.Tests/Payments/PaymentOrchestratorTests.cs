@@ -170,8 +170,12 @@ public class PaymentOrchestratorTests
             VerificationLevel.Basic, AccountStatus.Active, null), agent);
         return new PaymentOrchestrator(db, account, wallet, new RefundService(db, wallet), new FakeFeeCalculator(),
             new FakeAdapterFactory(biller), new FraudCheckService(Array.Empty<IFraudRule>()),
-            new LoggingPaymentEventPublisher(NullLogger<LoggingPaymentEventPublisher>.Instance),
+            new LoggingPaymentEventPublisher(
+                NullLogger<LoggingPaymentEventPublisher>.Instance),
             eventBus,
+            Options.Create(new PaymentRetryOptions()),
+            NullLogger<PaymentOrchestrator>.Instance);
+            }
     private static async Task<(Guid AccountId, Guid WalletId)>
         CreateWalletAsync(PayLinkDbContext db)
     {
