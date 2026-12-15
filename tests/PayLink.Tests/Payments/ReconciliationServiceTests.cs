@@ -34,11 +34,6 @@ public class ReconciliationServiceTests
     [Fact]
     public async Task SettlementStatusMismatch_IsIncludedInReport()
     {
-        var options = new DbContextOptionsBuilder<PayLinkDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
-        await using var db = new PayLinkDbContext(options);
-        var payment = new Payment(Guid.NewGuid(), null, null, Guid.NewGuid(), Guid.NewGuid(),
-            "AQUACO", "ACCOUNT-77", 250m, 2.50m);
         await using var db = CreateDb();
 
         var customer = new Customer
@@ -59,6 +54,7 @@ public class ReconciliationServiceTests
 
         var payment = new Payment(
             customer.Id,
+            null,
             null,
             Guid.NewGuid(),
             wallet.Id,

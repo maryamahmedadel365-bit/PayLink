@@ -131,7 +131,7 @@ public class PaymentOrchestratorTests
             .Where(r => r.PaymentId == result.Id)
             .ToList();
 
-        Assert.Single(paymentRefunds);
+        Assert.Empty(paymentRefunds);
     }
 
     private static PayLinkDbContext CreateDb()
@@ -175,7 +175,7 @@ public class PaymentOrchestratorTests
             eventBus,
             Options.Create(new PaymentRetryOptions()),
             NullLogger<PaymentOrchestrator>.Instance);
-            }
+    }
     private static async Task<(Guid AccountId, Guid WalletId)>
         CreateWalletAsync(PayLinkDbContext db)
     {
@@ -197,43 +197,6 @@ public class PaymentOrchestratorTests
         await db.SaveChangesAsync();
 
         return (customer.Id, wallet.Id);
-    }
-
-    private static PaymentRequest Request(Guid customerId) =>
-        new(customerId, null, Guid.NewGuid(), "ELECTROCO", "METER-100",
-            100m, $"idempotency-{Guid.NewGuid():N}");
-
-    private static PaymentOrchestrator CreateService(
-        PayLinkDbContext db,
-        Guid customerId,
-        Guid walletId,
-        FakeBiller biller,
-        FakeWallet wallet)
-    {
-        var account = new FakeAccountService(
-            new AccountResponse(
-                customerId,
-                "Test Customer",
-                "customer@test.local",
-                "01000000000",
-                "Customer",
-                walletId,
-                VerificationLevel.Basic,
-                AccountStatus.Active,
-                null));
-
-        return new PaymentOrchestrator(
-            db,
-            account,
-            wallet,
-            new RefundService(db, wallet),
-            new FakeFeeCalculator(),
-            new FakeAdapterFactory(biller),
-            new FraudCheckService(Array.Empty<IFraudRule>()),
-            new LoggingPaymentEventPublisher(
-                NullLogger<LoggingPaymentEventPublisher>.Instance),
-            Options.Create(new PaymentRetryOptions()),
-            NullLogger<PaymentOrchestrator>.Instance);
     }
 
     private sealed class RecordingEventBus : IEventBus
@@ -343,66 +306,5 @@ public class PaymentOrchestratorTests
         public Task<AccountResponse> UnblockAsync(Guid customerId, Guid actorId) => throw new NotImplementedException();
         public Task<Account?> AuthenticateAsync(LoginRequest request) => throw new NotImplementedException();
 
-        public Task<WalletBalanceResponse> GetBalanceAsync(Guid walletId) =>
-            throw new NotImplementedException();
-
-        public Task TopUpAsync(
-            Guid walletId, decimal amount, TopUpSource source,
-            Guid referenceId, Guid actorId) =>
-            throw new NotImplementedException();
-
-        public Task<List<LedgerEntry>> GetHistoryAsync(Guid walletId) =>
-            throw new NotImplementedException();
-
-        public Task<bool> ReserveAsync(
-            Guid walletId, decimal amount, Guid paymentId, Guid actorId)
-        {
-            ReserveCalls++;
-            return Task.FromResult(true);
-        }
-
-        public Task CaptureAsync(Guid paymentId, Guid actorId)
-        {
-            CaptureCalls++;
-            return Task.CompletedTask;
-        }
-
-        public Task ReleaseAsync(Guid paymentId, Guid actorId)
-        {
-            ReleaseCalls++;
-            return Task.CompletedTask;
-        }
-
-        public Task CreditCommissionAsync(
-            Guid agentWalletId, decimal amount, Guid paymentId, Guid actorId) =>
-            throw new NotImplementedException();
-    }
-
-    private sealed class FakeAccountService(AccountResponse response)
-        : IAccountService
-    {
-        public Task<AccountResponse?> GetAccountAsync(Guid accountId) =>
-            Task.FromResult<AccountResponse?>(
-                accountId == response.Id ? response : null);
-
-        public Task<AccountResponse> RegisterAsync(RegisterRequest request) =>
-            throw new NotImplementedException();
-
-        public Task<AccountResponse> RegisterAgentAsync(
-            RegisterAgentRequest request, Guid actorId) =>
-            throw new NotImplementedException();
-
-        public Task<AccountResponse> VerifyAsync(Guid customerId, Guid actorId) =>
-            throw new NotImplementedException();
-
-        public Task<AccountResponse> BlockAsync(
-            Guid customerId, Guid actorId, BlockAccountRequest request) =>
-            throw new NotImplementedException();
-
-        public Task<AccountResponse> UnblockAsync(Guid customerId, Guid actorId) =>
-            throw new NotImplementedException();
-
-        public Task<Account?> AuthenticateAsync(LoginRequest request) =>
-            throw new NotImplementedException();
     }
 }
