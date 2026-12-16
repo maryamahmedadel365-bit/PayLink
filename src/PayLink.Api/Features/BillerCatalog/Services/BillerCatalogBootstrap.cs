@@ -32,8 +32,12 @@ public static class BillerCatalogBootstrap
             {
                 biller = new Biller
                 {
-                    Id = seed.Id, Code = seed.Code, Name = seed.Name,
-                    Category = seed.Category, Protocol = seed.Protocol, IsEnabled = true
+                    Id = seed.Id,
+                    Code = seed.Code,
+                    Name = seed.Name,
+                    Category = seed.Category,
+                    Protocol = seed.Protocol,
+                    IsEnabled = true
                 };
                 db.Billers.Add(biller);
             }
@@ -41,14 +45,22 @@ public static class BillerCatalogBootstrap
             if (biller.Services.Any(x => x.Code == seed.ServiceCode)) continue;
             var service = new BillerService
             {
-                Id = seed.ServiceId, BillerId = biller.Id, Code = seed.ServiceCode,
-                Name = seed.ServiceName, MinimumAmount = 5m, MaximumAmount = 10000m,
+                Id = seed.ServiceId,
+                BillerId = biller.Id,
+                Code = seed.ServiceCode,
+                Name = seed.ServiceName,
+                MinimumAmount = 5m,
+                MaximumAmount = 10000m,
                 IsEnabled = true
             };
             service.InputFields.Add(new BillerInputField
             {
-                Id = Guid.NewGuid(), BillerServiceId = service.Id, Name = seed.FieldName,
-                Label = seed.FieldLabel, DataType = "string", IsRequired = true,
+                Id = Guid.NewGuid(),
+                BillerServiceId = service.Id,
+                Name = seed.FieldName,
+                Label = seed.FieldLabel,
+                DataType = "string",
+                IsRequired = true,
                 ValidationPattern = seed.Pattern
             });
             biller.Services.Add(service);
