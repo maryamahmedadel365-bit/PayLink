@@ -33,7 +33,7 @@ public class PayLinkDbContext : DbContext
     public DbSet<BillerCallbackReceipt> BillerCallbackReceipts
     => Set<BillerCallbackReceipt>();
 
-     // Member 3 - Settlement Ingestion
+    // Member 3 - Settlement Ingestion
     public DbSet<SettlementFile> SettlementFiles => Set<SettlementFile>();
     public DbSet<SettlementRecordRow> SettlementRecordRows
     => Set<SettlementRecordRow>();
@@ -256,7 +256,7 @@ public class PayLinkDbContext : DbContext
             .HasForeignKey(n => n.PaymentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Notification>().HasOne<Account>().WithMany()
             .HasForeignKey(n => n.AccountId).OnDelete(DeleteBehavior.Restrict);// Member 3 - Biller Catalog
-                // Member 3 - Biller Catalog
+                                                                               // Member 3 - Biller Catalog
 
         modelBuilder.Entity<Biller>().ToTable("Billers");
 
