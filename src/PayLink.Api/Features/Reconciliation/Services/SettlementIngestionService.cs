@@ -8,10 +8,14 @@ namespace PayLink.Api.Features.Reconciliation.Services;
 public sealed class SettlementIngestionService(PayLinkDbContext db, SettlementCsvParser parser)
     : ISettlementRecordProvider
 {
-    public async Task<SettlementImportResult> ImportAsync(string fileName, TextReader reader, CancellationToken ct)
+    public async Task<SettlementImportResult> ImportAsync(
+        string fileName,
+        TextReader reader,
+        CancellationToken ct)
     {
         // Parse the entire file before writing anything: malformed files never create partial imports.
         var normalized = parser.Parse(reader);
+
         var file = new SettlementFile
         {
             Id = Guid.NewGuid(),
@@ -30,17 +34,34 @@ public sealed class SettlementIngestionService(PayLinkDbContext db, SettlementCs
                 SettledAt = x.SettledAt
             }).ToList()
         };
+
         db.SettlementFiles.Add(file);
         await db.SaveChangesAsync(ct);
-        return new SettlementImportResult(file.Id, file.FileName, file.ImportedAt, file.RecordCount);
+
+        return new SettlementImportResult(
+            file.Id,
+            file.FileName,
+            file.ImportedAt,
+            file.RecordCount);
     }
 
-    public async Task<IReadOnlyList<SettlementRecord>> GetRecordsAsync(Guid fileId, CancellationToken ct)
+    public async Task<IReadOnlyList<SettlementRecord>> GetRecordsAsync(
+        Guid fileId,
+        CancellationToken ct)
     {
-        var rows = await db.SettlementRecords.AsNoTracking()
+        var rows = await db.SettlementRecordRows
+            .AsNoTracking()
             .Where(x => x.SettlementFileId == fileId)
-            .OrderBy(x => x.SettledAt).ToListAsync(ct);
-        return rows.Select(x => new SettlementRecord(x.PaymentReference, x.BillerCode, x.Status,
-            x.Amount, x.Currency, x.BillerReference, x.SettledAt)).ToList();
+            .OrderBy(x => x.SettledAt)
+            .ToListAsync(ct);
+
+        return rows.Select(x => new SettlementRecord(
+            x.PaymentReference,
+            x.BillerCode,
+            x.Status,
+            x.Amount,
+            x.Currency,
+            x.BillerReference,
+            x.SettledAt)).ToList();
     }
 }

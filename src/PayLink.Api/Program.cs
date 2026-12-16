@@ -23,7 +23,11 @@ using PayLink.Api.Features.Notifications.Handlers;
 using PayLink.Api.Features.Notifications.Interfaces;
 using PayLink.Api.Features.Notifications.Models;
 using PayLink.Api.Features.Notifications.Services;
-
+using PayLink.Api.Features.BillerCatalog.Contracts;
+using PayLink.Api.Features.BillerCatalog.Services;
+using PayLink.Api.Features.Reconciliation.Contracts;
+using PayLink.Api.Features.Reconciliation.Services;
+using PayLink.Api.Integrations.Billers.TopUpNet;
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Database Configuration
@@ -60,6 +64,21 @@ builder.Services.AddScoped<
     IWalletRepository, WalletRepository>();
 
 // 5. Business Services
+
+// Member 3 - Biller Catalog
+builder.Services.AddScoped<IBillerCatalog, BillerCatalogService>();
+
+// Member 3 - Settlement Ingestion
+builder.Services.AddScoped<SettlementCsvParser>();
+builder.Services.AddScoped<SettlementIngestionService>();
+
+builder.Services.AddScoped<ISettlementRecordProvider>(
+    sp => sp.GetRequiredService<SettlementIngestionService>());
+
+// Member 3 - TopUpNet Callback
+builder.Services.AddScoped<
+    ITopUpNetCallbackSink,
+    LoggingTopUpNetCallbackSink>();
 
 builder.Services.AddScoped<
     IAccountService, AccountService>();

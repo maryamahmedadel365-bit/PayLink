@@ -3,6 +3,8 @@ using PayLink.Api.Features.AccountsWallet.Models;
 using PayLink.Api.Features.Payments.Models;
 using PayLink.Api.Features.FeesCommissions.Models;
 using PayLink.Api.Features.Notifications.Models;
+using PayLink.Api.Features.BillerCatalog.Models;
+using PayLink.Api.Features.Reconciliation.Models;
 
 namespace PayLink.Api.Infrastructure.Persistence;
 
@@ -24,6 +26,17 @@ public class PayLinkDbContext : DbContext
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<TopUp> TopUps => Set<TopUp>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    // Member 3 - Biller Catalog
+    public DbSet<Biller> Billers => Set<Biller>();
+    public DbSet<BillerService> BillerServices => Set<BillerService>();
+    public DbSet<BillerInputField> BillerInputFields => Set<BillerInputField>();
+    public DbSet<BillerCallbackReceipt> BillerCallbackReceipts
+    => Set<BillerCallbackReceipt>();
+
+     // Member 3 - Settlement Ingestion
+    public DbSet<SettlementFile> SettlementFiles => Set<SettlementFile>();
+    public DbSet<SettlementRecordRow> SettlementRecordRows
+    => Set<SettlementRecordRow>();
 
     // Payment Workflow
     public DbSet<Payment> Payments => Set<Payment>();
@@ -242,6 +255,88 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Notification>().HasOne<Payment>().WithMany()
             .HasForeignKey(n => n.PaymentId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Notification>().HasOne<Account>().WithMany()
-            .HasForeignKey(n => n.AccountId).OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(n => n.AccountId).OnDelete(DeleteBehavior.Restrict);// Member 3 - Biller Catalog
+                // Member 3 - Biller Catalog
+
+        modelBuilder.Entity<Biller>().ToTable("Billers");
+
+        modelBuilder.Entity<Biller>()
+            .HasIndex(x => x.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<Biller>()
+            .Property(x => x.Name)
+            .HasMaxLength(150)
+            .IsRequired();
+
+        modelBuilder.Entity<BillerService>().ToTable("BillerServices");
+
+        modelBuilder.Entity<BillerService>()
+            .HasIndex(x => new { x.BillerId, x.Code })
+            .IsUnique();
+
+        modelBuilder.Entity<BillerService>()
+            .Property(x => x.MinimumAmount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<BillerService>()
+            .Property(x => x.MaximumAmount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<BillerService>()
+            .HasOne(x => x.Biller)
+            .WithMany(x => x.Services)
+            .HasForeignKey(x => x.BillerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<BillerInputField>().ToTable("BillerInputFields");
+
+        modelBuilder.Entity<BillerInputField>()
+            .HasOne(x => x.BillerService)
+            .WithMany(x => x.InputFields)
+            .HasForeignKey(x => x.BillerServiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Member 3 - TopUpNet Callback Receipts
+
+        modelBuilder.Entity<BillerCallbackReceipt>()
+            .ToTable("BillerCallbackReceipts");
+
+        modelBuilder.Entity<BillerCallbackReceipt>()
+            .HasIndex(x => x.EventId)
+            .IsUnique();
+
+        modelBuilder.Entity<BillerCallbackReceipt>()
+            .HasIndex(x => new
+            {
+                x.TransactionReference,
+                x.Status
+            })
+            .IsUnique();
+
+        // Member 3 - Settlement Files
+
+        modelBuilder.Entity<SettlementFile>()
+            .ToTable("SettlementFiles");
+
+        modelBuilder.Entity<SettlementFile>()
+            .HasMany(x => x.Records)
+            .WithOne(x => x.SettlementFile)
+            .HasForeignKey(x => x.SettlementFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<SettlementRecordRow>()
+            .ToTable("SettlementRecordRows");
+
+        modelBuilder.Entity<SettlementRecordRow>()
+            .Property(x => x.Amount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<SettlementRecordRow>()
+            .HasIndex(x => new
+            {
+                x.SettlementFileId,
+                x.PaymentReference
+            });
     }
 }
