@@ -51,6 +51,9 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("Phone")
+                        .IsUnique();
+
                     b.ToTable("Users", (string)null);
 
                     b.UseTptMappingStrategy();
@@ -835,6 +838,118 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.Biller", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<string>("Category").IsRequired().HasColumnType("text");
+                    b.Property<string>("Code").IsRequired().HasColumnType("text");
+                    b.Property<bool>("IsEnabled").HasColumnType("boolean");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(150).HasColumnType("character varying(150)");
+                    b.Property<string>("Protocol").IsRequired().HasColumnType("text");
+                    b.HasKey("Id");
+                    b.HasIndex("Code").IsUnique();
+                    b.ToTable("Billers");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.BillerService", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<Guid>("BillerId").HasColumnType("uuid");
+                    b.Property<string>("Code").IsRequired().HasColumnType("text");
+                    b.Property<bool>("IsEnabled").HasColumnType("boolean");
+                    b.Property<decimal>("MaximumAmount").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<decimal>("MinimumAmount").HasPrecision(18, 2).HasColumnType("numeric(18,2)");
+                    b.Property<string>("Name").IsRequired().HasColumnType("text");
+                    b.HasKey("Id");
+                    b.HasIndex("BillerId", "Code").IsUnique();
+                    b.ToTable("BillerServices");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.BillerInputField", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<Guid>("BillerServiceId").HasColumnType("uuid");
+                    b.Property<string>("DataType").IsRequired().HasColumnType("text");
+                    b.Property<bool>("IsRequired").HasColumnType("boolean");
+                    b.Property<string>("Label").IsRequired().HasColumnType("text");
+                    b.Property<string>("Name").IsRequired().HasColumnType("text");
+                    b.Property<string>("ValidationPattern").HasColumnType("text");
+                    b.HasKey("Id");
+                    b.HasIndex("BillerServiceId");
+                    b.ToTable("BillerInputFields");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.BillerCallbackReceipt", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<string>("EventId").IsRequired().HasColumnType("text");
+                    b.Property<bool>("Processed").HasColumnType("boolean");
+                    b.Property<DateTime>("ReceivedAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Status").IsRequired().HasColumnType("text");
+                    b.Property<string>("TransactionReference").IsRequired().HasColumnType("text");
+                    b.HasKey("Id");
+                    b.HasIndex("EventId").IsUnique();
+                    b.HasIndex("TransactionReference", "Status").IsUnique();
+                    b.ToTable("BillerCallbackReceipts");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.Reconciliation.Models.SettlementFile", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<string>("FileName").IsRequired().HasColumnType("text");
+                    b.Property<DateTime>("ImportedAt").HasColumnType("timestamp with time zone");
+                    b.Property<int>("RecordCount").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.ToTable("SettlementFiles");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.Reconciliation.Models.SettlementRecordRow", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uuid");
+                    b.Property<decimal>("Amount").HasColumnType("numeric");
+                    b.Property<string>("BillerCode").IsRequired().HasColumnType("text");
+                    b.Property<string>("BillerReference").HasColumnType("text");
+                    b.Property<string>("Currency").IsRequired().HasColumnType("text");
+                    b.Property<string>("PaymentReference").IsRequired().HasColumnType("text");
+                    b.Property<Guid>("SettlementFileId").HasColumnType("uuid");
+                    b.Property<DateTime>("SettledAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Status").IsRequired().HasColumnType("text");
+                    b.HasKey("Id");
+                    b.HasIndex("SettlementFileId");
+                    b.ToTable("SettlementRecordRows");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.BillerService", b =>
+                {
+                    b.HasOne("PayLink.Api.Features.BillerCatalog.Models.Biller", "Biller")
+                        .WithMany("Services").HasForeignKey("BillerId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Biller");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.BillerInputField", b =>
+                {
+                    b.HasOne("PayLink.Api.Features.BillerCatalog.Models.BillerService", "BillerService")
+                        .WithMany("InputFields").HasForeignKey("BillerServiceId")
+                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("BillerService");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.Reconciliation.Models.SettlementRecordRow", b =>
+                {
+                    b.HasOne("PayLink.Api.Features.Reconciliation.Models.SettlementFile", "SettlementFile")
+                        .WithMany("Records").HasForeignKey("SettlementFileId")
+                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("SettlementFile");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.Biller", b =>
+                { b.Navigation("Services"); });
+            modelBuilder.Entity("PayLink.Api.Features.BillerCatalog.Models.BillerService", b =>
+                { b.Navigation("InputFields"); });
+            modelBuilder.Entity("PayLink.Api.Features.Reconciliation.Models.SettlementFile", b =>
+                { b.Navigation("Records"); });
+
 #pragma warning restore 612, 618
         }
     }

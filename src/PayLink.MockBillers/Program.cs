@@ -9,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpClient();
 var app = builder.Build();
 var electroCoSigningSecret = builder.Configuration["ElectroCo:SigningSecret"]
-    ?? "local-electroco-secret-change-me";
+    ?? string.Empty;
 
 var topUpResults = new ConcurrentDictionary<string, TopUpNetState>(StringComparer.Ordinal);
 
@@ -30,6 +30,9 @@ app.MapPost("/electroco/api/v2/payments", async (HttpRequest request,
         return Results.Unauthorized();
     if (payment.AmountInPiasters <= 0 || string.IsNullOrWhiteSpace(payment.MeterNumber))
         return Results.BadRequest(new { status = "failed", errorCode = "INVALID_REQUEST" });
+    if (payment.MeterNumber.StartsWith("REFUSE", StringComparison.OrdinalIgnoreCase) ||
+        payment.MeterNumber.StartsWith("FAIL", StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest(new { status = "failed", errorCode = "ACCOUNT_NOT_ELIGIBLE", message = "ElectroCo refused this meter number." });
     if (payment.Reference.StartsWith("SLOW", StringComparison.OrdinalIgnoreCase))
         await Task.Delay(TimeSpan.FromSeconds(12), ct);
     return Results.Ok(new { status = "confirmed", billerReference = "ECO-" + payment.Reference });

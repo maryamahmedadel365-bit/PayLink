@@ -22,7 +22,7 @@ The current execution environment used to prepare this handoff did not have a us
 3. Confirm the `mock-billers` Compose service is healthy at `http://localhost:8081/health`.
 4. Call each mock adapter and verify its common `BillerPaymentResult`.
 5. Simulate a TopUpNet callback and then repeat the same reference/status; the second delivery should be acknowledged as a duplicate.
-6. Replace `LoggingTopUpNetCallbackSink` with Person 2's payment callback handler.
+6. Verify `PaymentOrchestratorTopUpNetCallbackSink` routes provider callbacks into the payment state machine; add provider signature verification before production.
 7. Confirm the Payment module uses `IBillerCatalog` before creating a biller request.
 8. Upload a sample settlement CSV, retrieve the persisted normalized `SettlementRecord` values by file ID, and pass them to Person 2's reconciliation matcher.
 

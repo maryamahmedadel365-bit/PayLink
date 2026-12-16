@@ -7,7 +7,6 @@ using PayLink.Api.Features.Payments.Services;
 namespace PayLink.Api.Features.Payments.Controllers;
 
 [ApiController]
-[LocalDemo]
 [Authorize(Roles = "Admin,Support")]
 [Route("api/reconciliation")]
 public sealed class ReconciliationController : ControllerBase

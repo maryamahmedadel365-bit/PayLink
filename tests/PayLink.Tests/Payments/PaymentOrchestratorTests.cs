@@ -43,6 +43,33 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
+    public async Task TopUpNetCallback_CompletesUnknownPayment_AndDuplicateDoesNotCaptureTwice()
+    {
+        await using var db = CreateDb();
+        var (customerId, walletId) = await CreateWalletAsync(db);
+        var wallet = new FakeWallet();
+        var eventBus = new RecordingEventBus(wallet);
+        var service = CreateService(db, customerId, walletId,
+            new FakeBiller(BillerResultStatus.Accepted), wallet, eventBus);
+        var request = Request(customerId) with { BillerCode = "TOPUPNET" };
+
+        var pending = await service.PayAsync(request, customerId, CancellationToken.None);
+        Assert.Equal(PaymentStatus.Unknown, pending.Status);
+
+        var matched = await service.HandleTopUpNetCallbackAsync(
+            pending.Reference, true, "TOPUP-REF-1", null, customerId, CancellationToken.None);
+        var duplicate = await service.HandleTopUpNetCallbackAsync(
+            pending.Reference, true, "TOPUP-REF-1", null, customerId, CancellationToken.None);
+
+        Assert.True(matched);
+        Assert.True(duplicate);
+        Assert.Equal(1, wallet.CaptureCalls);
+        Assert.Single(eventBus.CompletedEvents);
+        var saved = await db.Payments.SingleAsync(p => p.Id == pending.Id);
+        Assert.Equal(PaymentStatus.Completed, saved.Status);
+    }
+
+    [Fact]
     public async Task BillerTimeout_MovesPaymentToUnknown_AndKeepsFundsHeld()
     {
         await using var db = CreateDb();
@@ -97,7 +124,7 @@ public class PaymentOrchestratorTests
         {
             Name = "Test Agent",
             Email = $"{Guid.NewGuid()}@example.com",
-            Phone = "01000000002",
+            Phone = "010" + Guid.NewGuid().ToString("N")[..8],
             AgentCode = Guid.NewGuid().ToString(),
             TerminalId = Guid.NewGuid().ToString()
         };
@@ -119,7 +146,7 @@ public class PaymentOrchestratorTests
                 agent.Id,
                 "Test Agent",
                 agent.Email,
-                "01000000002",
+                "010" + Guid.NewGuid().ToString("N")[..8],
                 "Agent",
                 agentWallet.Id,
                 VerificationLevel.Basic,
@@ -184,7 +211,7 @@ public class PaymentOrchestratorTests
         AccountResponse? agent = null)
     {
         var account = new FakeAccountService(new AccountResponse(customerId, "Test Customer",
-            "customer@test.local", "01000000000", "Customer", walletId,
+            "customer@test.local", "010" + Guid.NewGuid().ToString("N")[..8], "Customer", walletId,
             VerificationLevel.Basic, AccountStatus.Active, null), agent);
         return new PaymentOrchestrator(db, account, wallet, new RefundService(db, wallet), new FakeFeeCalculator(),
             new FakeAdapterFactory(biller), new FraudCheckService(Array.Empty<IFraudRule>()),
@@ -201,7 +228,7 @@ public class PaymentOrchestratorTests
         {
             Name = "Test Customer",
             Email = $"{Guid.NewGuid()}@example.com",
-            Phone = "01012345678"
+            Phone = "010" + Guid.NewGuid().ToString("N")[..8]
         };
 
         var wallet = new Wallet

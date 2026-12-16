@@ -40,7 +40,7 @@ public class ReconciliationServiceTests
         {
             Name = "Reconciliation Test",
             Email = $"{Guid.NewGuid()}@example.com",
-            Phone = "01012345678"
+            Phone = "010" + Guid.NewGuid().ToString("N")[..8]
         };
 
         var wallet = new Wallet

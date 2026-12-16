@@ -83,7 +83,7 @@ The contract checks that both biller and service are enabled, amount is within t
 
 ### TopUpNet callback
 
-`ITopUpNetCallbackSink.HandleAsync(...)` is the explicit seam to Person 2's payment state machine. The current `LoggingTopUpNetCallbackSink` is a safe integration placeholder: it logs the callback and returns `false` (unmatched). Person 2 must replace it with a handler that:
+`ITopUpNetCallbackSink.HandleAsync(...)` is the explicit seam to the payment state machine. The API composition now registers `PaymentOrchestratorTopUpNetCallbackSink`, which routes success/failure callbacks through `PaymentOrchestrator` and its allowed state transitions. The callback controller persists callback receipts and deduplicates provider events. The callback endpoint still needs provider authentication/signature verification before production use.
 1. Finds the payment by `TransactionReference`.
 2. Applies success/failure only through the allowed payment state transitions.
 3. Returns `true` only when the callback matches a known payment.

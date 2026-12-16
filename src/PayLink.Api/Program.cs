@@ -27,6 +27,10 @@ using PayLink.Api.Features.BillerCatalog.Contracts;
 using PayLink.Api.Features.BillerCatalog.Services;
 using PayLink.Api.Features.Reconciliation.Contracts;
 using PayLink.Api.Features.Reconciliation.Services;
+using PayLink.Api.Integrations;
+using PayLink.Api.Integrations.Billers;
+using PayLink.Api.Integrations.Billers.ElectroCo;
+using PayLink.Api.Integrations.Billers.AquaCo;
 using PayLink.Api.Integrations.Billers.TopUpNet;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -76,9 +80,27 @@ builder.Services.AddScoped<ISettlementRecordProvider>(
     sp => sp.GetRequiredService<SettlementIngestionService>());
 
 // Member 3 - TopUpNet Callback
-builder.Services.AddScoped<
-    ITopUpNetCallbackSink,
-    LoggingTopUpNetCallbackSink>();
+// Real biller adapters are registered as typed HTTP clients.
+builder.Services.Configure<BillerAdapterOptions>(
+    builder.Configuration.GetSection("PayLink:Billers"));
+builder.Services.AddSingleton<ElectroCoV2Mapper>();
+builder.Services.AddHttpClient<ElectroCoAdapter>((sp, client) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BillerAdapterOptions>>().Value;
+    client.BaseAddress = new Uri(options.ElectroCoBaseUrl, UriKind.Absolute);
+});
+builder.Services.AddHttpClient<AquaCoAdapter>((sp, client) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BillerAdapterOptions>>().Value;
+    client.BaseAddress = new Uri(options.AquaCoBaseUrl, UriKind.Absolute);
+});
+builder.Services.AddHttpClient<TopUpNetAdapter>((sp, client) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<BillerAdapterOptions>>().Value;
+    client.BaseAddress = new Uri(options.TopUpNetBaseUrl, UriKind.Absolute);
+});
+builder.Services.AddScoped<IBillerAdapterFactory, BillerAdapterFactory>();
+builder.Services.AddScoped<ITopUpNetCallbackSink, PaymentOrchestratorTopUpNetCallbackSink>();
 
 builder.Services.AddScoped<
     IAccountService, AccountService>();
@@ -86,7 +108,7 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     IWalletService, WalletService>();
 
-// Payment workflow (Person 2). Replace temporary fee/biller defaults during team integration.
+// Payment workflow and fraud controls.
 builder.Services.Configure<PaymentFraudOptions>(builder.Configuration.GetSection("PayLink:Fraud"));
 builder.Services.AddScoped<IFraudRule, AccountStatusRule>();
 builder.Services.AddScoped<IFraudRule, SinglePaymentLimitRule>();
@@ -100,7 +122,7 @@ builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<
     PayLink.Api.Features.Payments.Contracts.IFeeCalculator,
     PaymentFeeCalculatorAdapter>();
-builder.Services.AddScoped<IBillerAdapterFactory, UnconfiguredBillerAdapterFactory>();
+
 builder.Services.AddSingleton<IPaymentEventPublisher, LoggingPaymentEventPublisher>();
 builder.Services.AddHostedService<UnknownPaymentRetryWorker>();
 // Fees and commissions
@@ -199,6 +221,11 @@ await CommissionActorBootstrap.RunAsync(
     app.Services,
     commissionActor);
 
+if (app.Environment.IsDevelopment())
+{
+    await BillerCatalogBootstrap.RunAsync(app.Services);
+}
+
 app.UseExceptionHandler(errorApp =>
 {
     errorApp.Run(async context =>
@@ -228,9 +255,11 @@ if (app.Configuration.GetValue<bool>(
     return;
 }
 
-// 10. HTTPS Redirection
-
-app.UseHttpsRedirection();
+// Local Compose runs on HTTP; production deployments should terminate TLS at the ingress/proxy.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 // 11. Local Development Swagger
 

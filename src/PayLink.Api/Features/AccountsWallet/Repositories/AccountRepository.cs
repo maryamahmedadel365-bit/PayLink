@@ -34,8 +34,12 @@ public class AccountRepository : IAccountRepository
 
     public async Task<bool> EmailExistsAsync(string email)
     {
-        return await _db.Accounts
-            .AnyAsync(a => a.Email == email);
+        return await _db.Accounts.AnyAsync(a => a.Email == email);
+    }
+
+    public async Task<bool> PhoneExistsAsync(string phone)
+    {
+        return await _db.Accounts.AnyAsync(a => a.Phone == phone);
     }
 
     public void AddAccount(Account account)

@@ -7,7 +7,6 @@ using PayLink.Api.Infrastructure.Web;
 namespace PayLink.Api.Features.FeesCommissions.Controllers;
 
 [ApiController]
-[LocalDemo]
 [Authorize(Roles = "Customer,Agent")]
 [Route("api/fees")]
 public sealed class FeeController : ControllerBase
