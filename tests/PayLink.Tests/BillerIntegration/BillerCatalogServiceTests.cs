@@ -15,8 +15,12 @@ public sealed class BillerCatalogServiceTests
         await using var db = new PayLinkDbContext(options);
         var biller = new Biller
         {
-            Id = Guid.NewGuid(), Code = "ELECTROCO", Name = "ElectroCo",
-            Category = "ELECTRICITY", Protocol = "REST_JSON", IsEnabled = true,
+            Id = Guid.NewGuid(),
+            Code = "ELECTROCO",
+            Name = "ElectroCo",
+            Category = "ELECTRICITY",
+            Protocol = "REST_JSON",
+            IsEnabled = true,
             Services =
             [
                 new BillerService

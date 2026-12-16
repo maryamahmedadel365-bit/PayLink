@@ -33,9 +33,12 @@ public sealed class TopUpNetCallbackController(PayLinkDbContext db, ITopUpNetCal
         {
             receipt = new BillerCallbackReceipt
             {
-                Id = Guid.NewGuid(), EventId = callback.EventId,
+                Id = Guid.NewGuid(),
+                EventId = callback.EventId,
                 TransactionReference = callback.TransactionReference,
-                Status = callback.Status, ReceivedAt = DateTime.UtcNow, Processed = false
+                Status = callback.Status,
+                ReceivedAt = DateTime.UtcNow,
+                Processed = false
             };
             db.BillerCallbackReceipts.Add(receipt);
             try { await db.SaveChangesAsync(ct); }

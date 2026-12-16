@@ -28,7 +28,7 @@ public sealed class TopUpNetAdapter(HttpClient http, IOptions<BillerAdapterOptio
             using var response = await HttpRetry.SendAsync(http, () =>
             {
                 var request = new HttpRequestMessage(HttpMethod.Post, "api/payments")
-                    { Content = System.Net.Http.Json.JsonContent.Create(payload) };
+                { Content = System.Net.Http.Json.JsonContent.Create(payload) };
                 request.Headers.Add("Idempotency-Key", command.PaymentReference);
                 return request;
             }, _settings.MaxTransientRetries, timeout.Token);

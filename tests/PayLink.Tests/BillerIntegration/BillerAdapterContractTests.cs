@@ -25,7 +25,8 @@ public sealed class BillerAdapterContractTests
             apiVersion = request.Headers.GetValues("X-API-Version").Single();
             return new HttpResponseMessage(HttpStatusCode.OK)
             { Content = new StringContent("""{"status":"confirmed","billerReference":"ECO-1"}""") };
-        })) { BaseAddress = new Uri("https://electro.test/") };
+        }))
+        { BaseAddress = new Uri("https://electro.test/") };
         var options = Options.Create(new BillerAdapterOptions { ElectroCoSigningSecret = "test-secret" });
         var adapter = new ElectroCoAdapter(client, options, new ElectroCoV2Mapper());
 
@@ -52,7 +53,8 @@ public sealed class BillerAdapterContractTests
             apiVersion = request.Headers.GetValues("X-API-Version").Single();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = new StringContent("""{"status":"confirmed","billerReference":"ECO-PAY-6"}""") });
-        })) { BaseAddress = new Uri("https://electro.test/") };
+        }))
+        { BaseAddress = new Uri("https://electro.test/") };
         var mapper = new ElectroCoV2Mapper();
         var adapter = new ElectroCoAdapter(client,
             Options.Create(new BillerAdapterOptions { ElectroCoSigningSecret = "test-secret" }), mapper);
@@ -72,7 +74,8 @@ public sealed class BillerAdapterContractTests
         {
             attempts++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-        })) { BaseAddress = new Uri("https://electro.test/") };
+        }))
+        { BaseAddress = new Uri("https://electro.test/") };
         var adapter = new ElectroCoAdapter(client,
             Options.Create(new BillerAdapterOptions { ElectroCoSigningSecret = "test-secret", MaxTransientRetries = 2 }),
             new ElectroCoV2Mapper());
@@ -92,7 +95,8 @@ public sealed class BillerAdapterContractTests
             sent = await request.Content!.ReadAsStringAsync();
             return new HttpResponseMessage(HttpStatusCode.OK)
             { Content = new StringContent("<PaymentResponse><Result>ERROR</Result><ErrorCode>ACCOUNT_BLOCKED</ErrorCode><ErrorMessage>Refused</ErrorMessage></PaymentResponse>") };
-        })) { BaseAddress = new Uri("https://aqua.test/") };
+        }))
+        { BaseAddress = new Uri("https://aqua.test/") };
         var result = await new AquaCoAdapter(client, Options.Create(new BillerAdapterOptions())).PayAsync(
             new BillerPaymentCommand("PAY-2", "REFUSE-123", 30m, "EGP"), default);
 
@@ -107,7 +111,7 @@ public sealed class BillerAdapterContractTests
         var client = new HttpClient(new StubHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.Accepted)
             { Content = new StringContent("{\"status\":\"accepted\",\"providerReference\":\"TUN-1\"}") })))
-            { BaseAddress = new Uri("https://topup.test/") };
+        { BaseAddress = new Uri("https://topup.test/") };
         var adapter = new TopUpNetAdapter(client, Options.Create(new BillerAdapterOptions
         { PublicCallbackUrl = "https://paylink.test/callback" }));
 

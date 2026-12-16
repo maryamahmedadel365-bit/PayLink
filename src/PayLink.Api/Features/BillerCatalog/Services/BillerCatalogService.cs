@@ -33,13 +33,23 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
         var code = dto.Code.Trim().ToUpperInvariant();
         if (await db.Billers.AnyAsync(x => x.Code == code, ct))
             throw new InvalidOperationException("A biller with this code already exists.");
-        var entity = new Biller { Id = Guid.NewGuid(), Code = code,
-            Name = dto.Name.Trim(), Category = dto.Category.Trim(), Protocol = dto.Protocol.Trim() };
+        var entity = new Biller
+        {
+            Id = Guid.NewGuid(),
+            Code = code,
+            Name = dto.Name.Trim(),
+            Category = dto.Category.Trim(),
+            Protocol = dto.Protocol.Trim()
+        };
         db.Billers.Add(entity);
         db.AuditLogs.Add(new AuditLog
         {
-            ActorId = actorId, Action = "CREATE", EntityType = "Biller", EntityId = entity.Id,
-            Reason = "Admin catalog management", Details = $"Created biller {entity.Code} ({entity.Name})."
+            ActorId = actorId,
+            Action = "CREATE",
+            EntityType = "Biller",
+            EntityId = entity.Id,
+            Reason = "Admin catalog management",
+            Details = $"Created biller {entity.Code} ({entity.Name})."
         });
         await db.SaveChangesAsync(ct);
         return entity;
@@ -74,7 +84,10 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
         entity.Protocol = dto.Protocol.Trim(); entity.IsEnabled = dto.IsEnabled;
         db.AuditLogs.Add(new AuditLog
         {
-            ActorId = actorId, Action = "UPDATE", EntityType = "Biller", EntityId = entity.Id,
+            ActorId = actorId,
+            Action = "UPDATE",
+            EntityType = "Biller",
+            EntityId = entity.Id,
             Reason = "Admin catalog management",
             Details = $"Before: {previous}. After: Name={entity.Name}; Category={entity.Category}; Protocol={entity.Protocol}; Enabled={entity.IsEnabled}."
         });
@@ -90,14 +103,23 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
         var code = dto.Code.Trim().ToUpperInvariant();
         if (await db.BillerServices.AnyAsync(x => x.BillerId == billerId && x.Code == code, ct))
             throw new InvalidOperationException("This service code already exists for the biller.");
-        var service = new BillerService { Id = Guid.NewGuid(), BillerId = billerId,
-            Code = code, Name = dto.Name.Trim(),
-            MinimumAmount = dto.MinimumAmount, MaximumAmount = dto.MaximumAmount,
-            InputFields = dto.InputFields.Select(ToEntity).ToList() };
+        var service = new BillerService
+        {
+            Id = Guid.NewGuid(),
+            BillerId = billerId,
+            Code = code,
+            Name = dto.Name.Trim(),
+            MinimumAmount = dto.MinimumAmount,
+            MaximumAmount = dto.MaximumAmount,
+            InputFields = dto.InputFields.Select(ToEntity).ToList()
+        };
         db.BillerServices.Add(service);
         db.AuditLogs.Add(new AuditLog
         {
-            ActorId = actorId, Action = "CREATE", EntityType = "BillerService", EntityId = service.Id,
+            ActorId = actorId,
+            Action = "CREATE",
+            EntityType = "BillerService",
+            EntityId = service.Id,
             Reason = "Admin catalog management",
             Details = $"Created service {service.Code} for biller {biller.Code}; bounds={service.MinimumAmount:0.00}-{service.MaximumAmount:0.00} EGP."
         });
@@ -116,7 +138,10 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
         service.InputFields = dto.InputFields.Select(ToEntity).ToList();
         db.AuditLogs.Add(new AuditLog
         {
-            ActorId = actorId, Action = "UPDATE", EntityType = "BillerService", EntityId = service.Id,
+            ActorId = actorId,
+            Action = "UPDATE",
+            EntityType = "BillerService",
+            EntityId = service.Id,
             Reason = "Admin catalog management",
             Details = $"Before: {previous}. After: Name={service.Name}; Min={service.MinimumAmount}; Max={service.MaximumAmount}; Enabled={service.IsEnabled}."
         });
@@ -162,8 +187,12 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
         }
         return new BillerInputField
         {
-            Id = Guid.NewGuid(), Name = x.Name.Trim(), Label = x.Label.Trim(), DataType = x.DataType,
-            IsRequired = x.IsRequired, ValidationPattern = x.ValidationPattern
+            Id = Guid.NewGuid(),
+            Name = x.Name.Trim(),
+            Label = x.Label.Trim(),
+            DataType = x.DataType,
+            IsRequired = x.IsRequired,
+            ValidationPattern = x.ValidationPattern
         };
     }
     private static void ValidateCode(string code)

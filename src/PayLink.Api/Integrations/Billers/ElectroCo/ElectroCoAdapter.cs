@@ -23,7 +23,7 @@ public sealed class ElectroCoAdapter(HttpClient http, IOptions<BillerAdapterOpti
             using var response = await HttpRetry.SendAsync(http, () =>
             {
                 var request = new HttpRequestMessage(HttpMethod.Post, "api/v2/payments")
-                    { Content = JsonContent.Create(payload) };
+                { Content = JsonContent.Create(payload) };
                 request.Headers.Add("X-PayLink-Signature", signature);
                 request.Headers.Add("X-API-Version", "2");
                 request.Headers.Add("Idempotency-Key", command.PaymentReference);
