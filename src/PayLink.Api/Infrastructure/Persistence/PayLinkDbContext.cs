@@ -362,6 +362,13 @@ public class PayLinkDbContext : DbContext
             .IsUnique();
 
         // Member 3 - Settlement Files
+        // Settlement file ingestion relationship
+        modelBuilder.Entity<SettlementFile>()
+            .HasMany(f => f.Records)
+            .WithOne(r => r.SettlementFile)
+            .HasForeignKey(r => r.SettlementFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<PaymentSettlementRecord>()
              .ToTable("SettlementRecords");
 

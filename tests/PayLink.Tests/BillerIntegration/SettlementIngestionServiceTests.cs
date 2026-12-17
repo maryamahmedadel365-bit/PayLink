@@ -24,7 +24,7 @@ public sealed class SettlementIngestionServiceTests
         Assert.Equal("PAY-10", Assert.Single(records).PaymentReference);
         Assert.Equal("AQUACO", records[0].BillerCode);
         Assert.Single(db.SettlementFiles);
-        Assert.Single(db.SettlementRecords);
+        Assert.Single(db.SettlementRecordRows);
     }
 
     [Fact]
