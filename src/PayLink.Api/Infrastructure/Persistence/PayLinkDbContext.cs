@@ -5,6 +5,7 @@ using PayLink.Api.Features.Payments.Models;
 using PayLink.Api.Features.FeesCommissions.Models;
 using PayLink.Api.Features.Notifications.Models;
 using PayLink.Api.Features.BillerCatalog.Models;
+using PayLink.Api.Features.Reconciliation.Models;
 
 using PaymentSettlementRecord =
     PayLink.Api.Features.Payments.Models.SettlementRecord;
