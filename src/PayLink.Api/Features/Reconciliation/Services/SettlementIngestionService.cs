@@ -16,15 +16,18 @@ public sealed class SettlementIngestionService(PayLinkDbContext db, SettlementCs
         // Parse the entire file before writing anything: malformed files never create partial imports.
         var normalized = parser.Parse(reader);
 
+        var fileId = Guid.NewGuid();
+
         var file = new SettlementFile
         {
-            Id = Guid.NewGuid(),
+            Id = fileId,
             FileName = Path.GetFileName(fileName),
             ImportedAt = DateTime.UtcNow,
             RecordCount = normalized.Count,
             Records = normalized.Select(x => new SettlementRecordRow
             {
                 Id = Guid.NewGuid(),
+                SettlementFileId = fileId,
                 PaymentReference = x.PaymentReference,
                 BillerCode = x.BillerCode,
                 Status = x.Status,
