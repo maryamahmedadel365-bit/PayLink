@@ -127,6 +127,7 @@ builder.Services.AddScoped<RefundService>();
 builder.Services.AddScoped<PaymentRefundRequestService>();
 builder.Services.AddScoped<PaymentOrchestrator>();
 builder.Services.AddScoped<BillInquiryService>();
+builder.Services.AddScoped<PayLink.Api.Features.Reporting.Services.DailyAggregateReportService>();
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<
     PayLink.Api.Features.Payments.Contracts.IFeeCalculator,
