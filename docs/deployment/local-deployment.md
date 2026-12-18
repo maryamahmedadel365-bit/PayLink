@@ -11,6 +11,12 @@ curl --fail http://localhost:8080/health
 
 The API is healthy when the health endpoint returns HTTP 200.
 
+The PostgreSQL service uses the project-owned named volume
+`paylink_paylink_postgres_data`. This keeps normal container recreation tied to
+the PayLink Compose project instead of reusing an unrelated anonymous database
+volume. Do not use `docker compose down -v` unless deleting the local database
+is intentional.
+
 ## Inspect
 
 ```bash
@@ -24,11 +30,15 @@ Keep the previously deployed commit or image tag available. To roll back to a
 known-good repository revision:
 
 ```bash
-docker compose down --remove-orphans
+docker compose down
 git switch --detach <known-good-commit>
 docker compose up --detach --build
 curl --fail http://localhost:8080/health
 ```
+
+Use `docker compose down` without `--remove-orphans` when other applications
+may be present on the machine. The `--remove-orphans` option can remove
+containers created from older or different Compose files.
 
 In a registry-backed deployment, replace `--build` with the previously known-
 good image tag and redeploy the Compose stack.
@@ -59,3 +69,16 @@ curl -X POST http://localhost:8081/topupnet/simulate-callback/<PAYMENT_REFERENCE
 Replace `success` with `failed` to simulate a failed top-up. The callback endpoint
 is intended for the local mock integration; provider signature verification is
 still required before production deployment.
+
+## Verified baseline
+
+The following baseline has been verified in the project workspace:
+
+- Standard and local-overlay Compose files parse successfully.
+- The API and mock-biller health endpoints return HTTP 200.
+- The generated Swagger document contains 26 paths and 28 operations; all 26
+  controller routes plus `/` and `/health` are documented.
+- The repository contains 18 EF Core migrations, including the durable payment
+  event outbox migration. The dedicated PostgreSQL test database was updated
+  through the chain and the full suite passed 155 tests with 0 failures.
+- Domain coverage is 75.63% (1,676/2,216 unique lines), above the enforced 70% minimum.

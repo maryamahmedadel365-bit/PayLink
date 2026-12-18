@@ -16,9 +16,11 @@ public sealed class PaymentsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Pay([FromBody] PaymentRequest request, CancellationToken cancellationToken)
     {
+        if (!request.InquiryId.HasValue)
+            return BadRequest(new { error = "A valid bill inquiry is required before payment." });
         var actor = GetActorId();
-        var result = await _payments.PayAsync(request, actor, cancellationToken);
-        return result.Status.ToString() == "Rejected" ? Conflict(result) : Ok(result);
+        var result = await _payments.PayAsync(request, actor, cancellationToken, deferProcessing: true);
+        return result.Status.ToString() == "Rejected" ? Conflict(result) : Accepted(result);
     }
 
     [HttpGet("{reference}")]

@@ -14,7 +14,8 @@ public interface IWalletService
         decimal amount,
         TopUpSource source,
         Guid referenceId,
-        Guid actorId);
+        Guid actorId,
+        string? cardNumber = null);
 
     Task<List<LedgerEntry>> GetHistoryAsync(
         Guid walletId);
@@ -32,6 +33,8 @@ public interface IWalletService
     Task ReleaseAsync(
         Guid paymentId,
         Guid actorId);
+    Task CreditRefundAsync(Guid walletId, decimal amount, Guid refundRequestId,
+        Guid paymentId, Guid actorId, CancellationToken cancellationToken = default);
     Task<CommissionCreditOutcome> CreditCommissionAsync(
         Guid agentWalletId,
         Guid agentId,

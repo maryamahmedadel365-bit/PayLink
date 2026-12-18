@@ -43,6 +43,32 @@ public class PaymentOrchestratorTests
     }
 
     [Fact]
+    public async Task ConfiguredNewBillerAdapter_CompletesPaymentThroughCommonWorkflow()
+    {
+        await using var db = CreateDb();
+        var (customerId, walletId) = await CreateWalletAsync(db);
+
+        var biller = new FakeBiller(BillerResultStatus.Confirmed);
+        var wallet = new FakeWallet();
+        var eventBus = new RecordingEventBus(wallet);
+        var service = CreateService(db, customerId, walletId, biller, wallet, eventBus,
+            configuredBillerCode: "NEWBILLER");
+
+        var result = await service.PayAsync(
+            Request(customerId) with
+            {
+                BillerCode = "NEWBILLER",
+                BillerAccountRef = "ACCOUNT-42"
+            },
+            customerId,
+            CancellationToken.None);
+
+        Assert.Equal(PaymentStatus.Completed, result.Status);
+        Assert.Equal("ACCOUNT-42", biller.LastCommand?.AccountReference);
+        Assert.Equal(1, biller.PayCalls);
+    }
+
+    [Fact]
     public async Task TopUpNetCallback_CompletesUnknownPayment_AndDuplicateDoesNotCaptureTwice()
     {
         await using var db = CreateDb();
@@ -208,13 +234,14 @@ public class PaymentOrchestratorTests
     private static PaymentOrchestrator CreateService(PayLinkDbContext db, Guid customerId,
         Guid walletId, FakeBiller biller, FakeWallet wallet,
         RecordingEventBus eventBus,
-        AccountResponse? agent = null)
+        AccountResponse? agent = null,
+        string? configuredBillerCode = null)
     {
         var account = new FakeAccountService(new AccountResponse(customerId, "Test Customer",
             "customer@test.local", "010" + Guid.NewGuid().ToString("N")[..8], "Customer", walletId,
             VerificationLevel.Basic, AccountStatus.Active, null), agent);
         return new PaymentOrchestrator(db, account, wallet, new RefundService(db, wallet), new FakeFeeCalculator(),
-            new FakeAdapterFactory(biller), new FraudCheckService(Array.Empty<IFraudRule>()),
+            new FakeAdapterFactory(biller, configuredBillerCode), new FraudCheckService(Array.Empty<IFraudRule>()),
             new LoggingPaymentEventPublisher(
                 NullLogger<LoggingPaymentEventPublisher>.Instance),
             eventBus,
@@ -273,12 +300,14 @@ public class PaymentOrchestratorTests
     private sealed class FakeBiller(BillerResultStatus status) : IBillerAdapter
     {
         public int PayCalls { get; private set; }
+        public BillerPaymentCommand? LastCommand { get; private set; }
 
         public Task<BillerPaymentResult> PayAsync(
             BillerPaymentCommand command,
             CancellationToken cancellationToken)
         {
             PayCalls++;
+            LastCommand = command;
 
             return Task.FromResult(
                 new BillerPaymentResult(
@@ -288,16 +317,28 @@ public class PaymentOrchestratorTests
                     status == BillerResultStatus.Refused ? "Biller refused" : null));
         }
 
+        public Task<BillerInquiryResult> InquireAsync(
+            BillerInquiryCommand command,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new BillerInquiryResult(BillerResultStatus.Confirmed, 100m));
+
         public Task<BillerPaymentResult> QueryStatusAsync(
             string paymentReference,
             CancellationToken cancellationToken) =>
             Task.FromResult(new BillerPaymentResult(status));
     }
 
-    private sealed class FakeAdapterFactory(IBillerAdapter adapter)
+    private sealed class FakeAdapterFactory(IBillerAdapter adapter, string? configuredBillerCode)
         : IBillerAdapterFactory
     {
-        public IBillerAdapter GetAdapter(string billerCode) => adapter;
+        public IBillerAdapter GetAdapter(string billerCode)
+        {
+            if (configuredBillerCode is not null &&
+                !string.Equals(billerCode, configuredBillerCode, StringComparison.OrdinalIgnoreCase))
+                throw new KeyNotFoundException($"No test adapter is configured for '{billerCode}'.");
+
+            return adapter;
+        }
     }
 
     private sealed class FakeFeeCalculator : IFeeCalculator
@@ -317,12 +358,15 @@ public class PaymentOrchestratorTests
         public int CaptureCalls { get; private set; }
         public int ReleaseCalls { get; private set; }
         public Task<WalletBalanceResponse> GetBalanceAsync(Guid walletId) => throw new NotImplementedException();
-        public Task TopUpAsync(Guid walletId, decimal amount, TopUpSource source, Guid referenceId, Guid actorId) => throw new NotImplementedException();
+        public Task TopUpAsync(Guid walletId, decimal amount, TopUpSource source, Guid referenceId, Guid actorId, string? cardNumber = null) => throw new NotImplementedException();
         public Task<List<LedgerEntry>> GetHistoryAsync(Guid walletId) => throw new NotImplementedException();
         public Task<bool> ReserveAsync(Guid walletId, decimal amount, Guid paymentId, Guid actorId)
         { ReserveCalls++; return Task.FromResult(true); }
         public Task CaptureAsync(Guid paymentId, Guid actorId) { CaptureCalls++; return Task.CompletedTask; }
         public Task ReleaseAsync(Guid paymentId, Guid actorId) { ReleaseCalls++; return Task.CompletedTask; }
+        public Task CreditRefundAsync(Guid walletId, decimal amount, Guid refundRequestId,
+            Guid paymentId, Guid actorId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
         public Task<CommissionCreditOutcome> CreditCommissionAsync(
     Guid agentWalletId,
     Guid agentId,

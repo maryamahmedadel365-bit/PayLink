@@ -51,7 +51,8 @@ public class WalletController : ControllerBase
             request.Amount,
             request.Source,
             request.ReferenceId,
-            ActorId);
+            ActorId,
+            request.CardNumber);
 
         // Do not expose a customer's full balance to a cash top-up agent.
         var actor = await _accounts.GetAccountAsync(ActorId);

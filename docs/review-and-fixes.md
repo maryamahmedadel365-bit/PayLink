@@ -14,6 +14,7 @@ This review compares the current Phase 2 implementation with `docs/requirements.
 8. **Schema migration coverage:** the model had Biller Catalog, TopUpNet callback receipt and settlement-file entities, but none of those tables existed in the migration history. Added a migration for all six missing tables and updated the EF model snapshot.
 9. **Local biller catalog:** a fresh Development database now seeds ElectroCo, AquaCo and TopUpNet services with required account-reference fields. Payment orchestration validates the selected service, biller, active status, amount range and required reference before creating a payment.
 10. **README:** corrected the project status and added the local mock-biller workflow.
+11. **Biller catalog API integration:** registered the concrete catalog service alongside its shared interface and excluded EF back-references from JSON output so the public catalog endpoint resolves and serializes correctly.
 
 ## Issues still requiring implementation or a team decision
 
@@ -33,8 +34,17 @@ This review compares the current Phase 2 implementation with `docs/requirements.
 | High | FR-8 / US-D3 bill inquiry | No bill-inquiry endpoint or biller inquiry contract exists. | The local catalog and required account-reference validation are now wired into payment initiation, but the system still accepts the amount from the payment request rather than obtaining it from a biller inquiry. |
 | Medium | FR-4 | Card top-up is represented as a source enum; there is no simulated card authorization/decline provider. | A fake card processor contract and explicit success/decline test cases are needed. |
 | Medium | AMB-12 | Agent payments currently hold funds from the customer's wallet, while the requirements list this as an open team decision. | Confirm with the TA whether the agent wallet or customer wallet is charged before changing behavior. |
-| Low | NFR-2 / NFR-6 | No load-test project or CI coverage threshold/report is configured. | Must add performance tests and coverage enforcement before claiming the NFR targets are met. |
+| Low | NFR-2 / NFR-6 | The measured domain baseline is 75.63% (1,676/2,216 unique lines) under the documented scope, and CI now enforces the 70% minimum. No load-test project exists. | Keep coverage above 70% and add performance tests before claiming all NFR targets are met. |
 
 ## Verification status
 
-The source was statically inspected and updated. The execution environment used for this review does not have the .NET 10 SDK or Docker CLI, so `dotnet build`, `dotnet test`, migrations, and the Compose smoke test could not be run here. Run the commands in the updated README on a machine with the .NET 10 SDK and Docker installed before treating this archive as release-ready.
+The source was statically inspected and updated. The current workspace has now
+verified the Release build, the PostgreSQL migrations, the standard Compose
+startup, both health endpoints, and the full PostgreSQL-backed test suite
+(139 passed, 0 failed). Live API smoke checks and host-level API integration
+tests also verified health, Swagger,
+the public biller catalog and anonymous authorization responses. Coverage
+threshold enforcement is now configured;
+load testing and the remaining
+functional gaps listed above still require completion before treating the
+project as release-ready.

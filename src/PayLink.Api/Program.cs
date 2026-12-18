@@ -34,6 +34,8 @@ using PayLink.Api.Integrations.Billers.AquaCo;
 using PayLink.Api.Integrations.Billers.TopUpNet;
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddMemoryCache();
+
 // 1. Database Configuration
 
 builder.Services.AddDbContext<PayLinkDbContext>(options =>
@@ -70,7 +72,9 @@ builder.Services.AddScoped<
 // 5. Business Services
 
 // Member 3 - Biller Catalog
-builder.Services.AddScoped<IBillerCatalog, BillerCatalogService>();
+builder.Services.AddScoped<BillerCatalogService>();
+builder.Services.AddScoped<IBillerCatalog>(
+    sp => sp.GetRequiredService<BillerCatalogService>());
 
 // Member 3 - Settlement Ingestion
 builder.Services.AddScoped<SettlementCsvParser>();
@@ -107,6 +111,7 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<
     IWalletService, WalletService>();
+builder.Services.AddSingleton<ICardAuthorizationService, SimulatedCardAuthorizationService>();
 
 // Payment workflow and fraud controls.
 builder.Services.Configure<PaymentFraudOptions>(builder.Configuration.GetSection("PayLink:Fraud"));
@@ -116,8 +121,13 @@ builder.Services.AddScoped<IFraudRule, DailyLimitRule>();
 builder.Services.AddScoped<IFraudRule, VelocityRule>();
 builder.Services.AddScoped<FraudCheckService>();
 builder.Services.Configure<PaymentRetryOptions>(builder.Configuration.GetSection("PayLink:Payments"));
+builder.Services.Configure<PaymentDispatchOptions>(
+    builder.Configuration.GetSection(PaymentDispatchOptions.SectionName));
 builder.Services.AddScoped<RefundService>();
+builder.Services.AddScoped<PaymentRefundRequestService>();
 builder.Services.AddScoped<PaymentOrchestrator>();
+builder.Services.AddScoped<BillInquiryService>();
+builder.Services.AddScoped<PayLink.Api.Features.Reporting.Services.DailyAggregateReportService>();
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<
     PayLink.Api.Features.Payments.Contracts.IFeeCalculator,
@@ -125,6 +135,8 @@ builder.Services.AddScoped<
 
 builder.Services.AddSingleton<IPaymentEventPublisher, LoggingPaymentEventPublisher>();
 builder.Services.AddHostedService<UnknownPaymentRetryWorker>();
+builder.Services.AddHostedService<PaymentDispatchWorker>();
+builder.Services.AddHostedService<PayLink.Api.Infrastructure.Messaging.Outbox.PaymentEventOutboxWorker>();
 // Fees and commissions
 
 var feeRules = builder.Configuration
@@ -141,6 +153,7 @@ commissionActor.Validate();
 
 builder.Services.AddSingleton(feeRules);
 builder.Services.AddSingleton(commissionActor);
+builder.Services.AddScoped<RuntimeSettingsService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IEventBus, InProcessEventBus>();
 builder.Services.AddScoped<
@@ -158,6 +171,7 @@ builder.Services.AddScoped<
     IEventHandler<PaymentRefundedEvent>,
     PaymentRefundedNotificationHandler>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddHostedService<NotificationRetryWorker>();
 builder.Services.AddSingleton<MessageTemplateRenderer>();
 builder.Services.AddSingleton<INotificationChannel>(serviceProvider =>
     new LoggingNotificationChannel(
@@ -196,11 +210,13 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode =
         StatusCodes.Status429TooManyRequests;
+    var loginPermitLimit = builder.Configuration.GetValue(
+        "PayLink:RateLimiting:LoginPermitLimit", 10);
 
     options.AddFixedWindowLimiter(
         "local-login", limiter =>
     {
-        limiter.PermitLimit = 10;
+        limiter.PermitLimit = loginPermitLimit;
         limiter.Window = TimeSpan.FromMinutes(1);
         limiter.QueueLimit = 0;
         limiter.AutoReplenishment = true;
@@ -299,3 +315,5 @@ app.MapControllers();
 // 16. Run Application
 
 app.Run();
+
+public partial class Program;

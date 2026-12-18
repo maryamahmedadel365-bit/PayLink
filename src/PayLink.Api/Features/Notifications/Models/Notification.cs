@@ -43,8 +43,10 @@ public sealed class Notification
     public string Body { get; private set; } = string.Empty;
     public NotificationStatus Status { get; private set; }
     public int Attempts { get; private set; }
+    public int RetryAttempts { get; private set; }
     public DateTime? LastAttemptAtUtc { get; private set; }
     public DateTime? SentAtUtc { get; private set; }
+    public DateTime? NextAttemptAtUtc { get; private set; }
 
     public void RecordAttempt(DateTime utcNow)
     {
@@ -61,5 +63,19 @@ public sealed class Notification
     public void MarkUndelivered()
     {
         Status = NotificationStatus.Undelivered;
+        NextAttemptAtUtc = DateTime.UtcNow.AddSeconds(30);
+    }
+
+    public void ScheduleRetry(DateTime nextAttemptAtUtc)
+    {
+        RetryAttempts++;
+        NextAttemptAtUtc = nextAttemptAtUtc;
+    }
+
+    public void MarkRetrySent(DateTime utcNow)
+    {
+        Status = NotificationStatus.Sent;
+        SentAtUtc = utcNow;
+        NextAttemptAtUtc = null;
     }
 }

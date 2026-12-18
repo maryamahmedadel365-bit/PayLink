@@ -14,6 +14,7 @@ using PayLink.Api.Features.Payments.Fraud;
 using PayLink.Api.Features.Payments.Models;
 using PayLink.Api.Infrastructure.Messaging;
 using PayLink.Api.Infrastructure.Messaging.Events;
+using PayLink.Api.Infrastructure.Messaging.Outbox;
 using PayLink.Api.Infrastructure.Persistence;
 
 namespace PayLink.Api.Features.Payments.Services;
@@ -51,12 +52,13 @@ public sealed class PaymentOrchestrator
     private readonly PaymentRetryOptions _retryOptions;
     private readonly ILogger<PaymentOrchestrator> _logger;
     private readonly IBillerCatalog? _catalog;
+    private readonly BillInquiryService? _inquiries;
 
     public PaymentOrchestrator(PayLinkDbContext db, IAccountService accounts, IWalletService wallet,
         RefundService refunds, IFeeCalculator fees, IBillerAdapterFactory billers, FraudCheckService fraud,
         IPaymentEventPublisher events, IEventBus eventBus,
         IOptions<PaymentRetryOptions> retryOptions, ILogger<PaymentOrchestrator> logger,
-        IBillerCatalog? catalog = null)
+        IBillerCatalog? catalog = null, BillInquiryService? inquiries = null)
     {
         _db = db; _accounts = accounts; _wallet = wallet; _refunds = refunds; _fees = fees; _billers = billers;
         _fraud = fraud;
@@ -65,12 +67,17 @@ public sealed class PaymentOrchestrator
         _retryOptions = retryOptions.Value;
         _logger = logger;
         _catalog = catalog;
+        _inquiries = inquiries;
         if (_retryOptions.UnknownRetryDelayMinutes.Length == 0 ||
             _retryOptions.UnknownRetryDelayMinutes.Any(delay => delay < 1))
             throw new InvalidOperationException("Unknown retry delays must contain positive minute values.");
     }
 
-    public async Task<PaymentResponse> PayAsync(PaymentRequest request, Guid actorId, CancellationToken cancellationToken)
+    public async Task<PaymentResponse> PayAsync(
+        PaymentRequest request,
+        Guid actorId,
+        CancellationToken cancellationToken,
+        bool deferProcessing = false)
     {
         ValidateRequest(request);
         var hash = RequestHash(request);
@@ -84,10 +91,30 @@ public sealed class PaymentOrchestrator
             (await _accounts.GetAccountAsync(actorId))?.AccountType != "Agent"))
             throw new UnauthorizedAccessException("Only the customer or the assigned agent can submit this payment.");
 
+        if (_inquiries is not null && !request.InquiryId.HasValue)
+            throw new ArgumentException("A valid bill inquiry is required before payment.");
+
+        BillInquiry? inquiry = null;
+        if (request.InquiryId.HasValue && _inquiries is not null)
+        {
+            inquiry = await _inquiries.GetValidAsync(request.InquiryId.Value, request.CustomerId,
+                cancellationToken) ?? throw new ArgumentException("The bill inquiry is missing or expired.");
+            if (inquiry.ServiceId != request.ServiceId ||
+                !string.Equals(inquiry.BillerCode, request.BillerCode, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(inquiry.AccountReference, request.BillerAccountRef, StringComparison.Ordinal) ||
+                inquiry.Amount != request.Amount)
+                throw new ArgumentException("The payment does not match the bill inquiry.");
+        }
+
         // Authorize the caller before replaying an idempotent result.
         var existing = await _db.IdempotencyRecords.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Key == request.IdempotencyKey, cancellationToken);
-        if (existing != null) return await ReplayOrResumeAsync(existing, hash, actorId, cancellationToken);
+        if (existing != null)
+        {
+            return deferProcessing
+                ? await ReplayOrEnqueueAsync(existing, hash, actorId, cancellationToken)
+                : await ReplayOrResumeAsync(existing, hash, actorId, cancellationToken);
+        }
 
         if (_catalog != null)
         {
@@ -111,8 +138,8 @@ public sealed class PaymentOrchestrator
         var agentWalletId = await ResolveAgentWalletIdAsync(
             request.AgentId);
 
-        var fee = await _fees.CalculateAsync(request.ServiceId, request.BillerCode, request.Amount,
-            DateTime.UtcNow, cancellationToken);
+        var fee = inquiry?.Fee ?? await _fees.CalculateAsync(request.ServiceId, request.BillerCode,
+            request.Amount, DateTime.UtcNow, cancellationToken);
         if (fee < 0m || fee != decimal.Round(fee, 2))
             throw new InvalidOperationException("Fee calculator returned an invalid EGP amount.");
 
@@ -133,6 +160,8 @@ public sealed class PaymentOrchestrator
         var idempotency = new IdempotencyRecord(request.IdempotencyKey, hash,
             payment.Id, JsonSerializer.Serialize(ToResponse(payment)));
         _db.IdempotencyRecords.Add(idempotency);
+        if (deferProcessing && fraudDecision.Allowed)
+            _db.PaymentDispatches.Add(new PaymentDispatch(payment.Id, actorId));
         try
         {
             // Claim the unique idempotency key before reserving money or contacting the biller.
@@ -143,11 +172,16 @@ public sealed class PaymentOrchestrator
             _db.ChangeTracker.Clear();
             var winner = await _db.IdempotencyRecords.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Key == request.IdempotencyKey, cancellationToken);
-            if (winner != null) return await ReplayOrResumeAsync(winner, hash, actorId, cancellationToken);
+            if (winner != null)
+            {
+                return deferProcessing
+                    ? await ReplayOrEnqueueAsync(winner, hash, actorId, cancellationToken)
+                    : await ReplayOrResumeAsync(winner, hash, actorId, cancellationToken);
+            }
             throw;
         }
 
-        if (!fraudDecision.Allowed)
+        if (!fraudDecision.Allowed || deferProcessing)
             return ToResponse(payment);
 
         return await ProcessWithLockAsync(payment.Id, actorId, cancellationToken);
@@ -177,6 +211,39 @@ public sealed class PaymentOrchestrator
         return await ProcessWithLockAsync(existing.PaymentId, actorId, cancellationToken);
     }
 
+    private async Task<PaymentResponse> ReplayOrEnqueueAsync(IdempotencyRecord existing, string requestHash,
+        Guid actorId, CancellationToken cancellationToken)
+    {
+        if (!CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(existing.RequestHash), Encoding.UTF8.GetBytes(requestHash)))
+            throw new InvalidOperationException("Idempotency key was already used for a different request.");
+
+        var original = JsonSerializer.Deserialize<PaymentResponse>(existing.ResponseSnapshot)
+            ?? throw new InvalidOperationException("Stored idempotency response is invalid.");
+
+        var current = await _db.Payments.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == existing.PaymentId, cancellationToken)
+            ?? throw new InvalidOperationException("Idempotency record references a missing payment.");
+
+        if (original.Status != PaymentStatus.Initiated && current.Status != PaymentStatus.Initiated &&
+            current.Status != PaymentStatus.FundsHeld && current.Status != PaymentStatus.SentToBiller)
+            return original;
+
+        var dispatchExists = await _db.PaymentDispatches.AsNoTracking()
+            .AnyAsync(d => d.PaymentId == existing.PaymentId, cancellationToken);
+        if (!dispatchExists)
+        {
+            _db.PaymentDispatches.Add(new PaymentDispatch(existing.PaymentId, actorId));
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        return original;
+    }
+
+    public Task<PaymentResponse> ProcessDispatchedAsync(Guid paymentId, Guid actorId,
+        CancellationToken cancellationToken) =>
+        ProcessWithLockAsync(paymentId, actorId, cancellationToken);
+
     private async Task<PaymentResponse> ProcessWithLockAsync(Guid paymentId, Guid actorId,
         CancellationToken cancellationToken)
     {
@@ -204,6 +271,11 @@ public sealed class PaymentOrchestrator
                         idempotency.UpdateResponse(JsonSerializer.Serialize(ToResponse(payment)));
                         await _db.SaveChangesAsync(cancellationToken);
                     }
+                    else if (payment.Status == PaymentStatus.Rejected)
+                    {
+                        idempotency.UpdateResponse(JsonSerializer.Serialize(ToResponse(payment)));
+                        await _db.SaveChangesAsync(cancellationToken);
+                    }
                     return ToResponse(payment);
                 }
 
@@ -211,11 +283,13 @@ public sealed class PaymentOrchestrator
                 {
                     payment.TransitionTo(PaymentStatus.FundsHeld);
                     AddTransition(payment, PaymentStatus.Initiated, PaymentStatus.FundsHeld, "FundsReserved");
-                    await _db.SaveChangesAsync(cancellationToken);
                 }
 
                 payment.TransitionTo(PaymentStatus.SentToBiller);
                 AddTransition(payment, PaymentStatus.FundsHeld, PaymentStatus.SentToBiller, "BillerRequestSent");
+                // Persist both payment transitions together after the wallet hold is committed.
+                // If this save is interrupted, the existing hold and Initiated payment are
+                // safely resumed by the idempotent retry path.
                 await _db.SaveChangesAsync(cancellationToken);
 
                 var result = await CallBillerAsync(adapter, payment, cancellationToken);
@@ -300,6 +374,8 @@ public sealed class PaymentOrchestrator
         Guid actorId, CancellationToken cancellationToken)
     {
         string? eventType = null;
+        PaymentCompletedEvent? completedEvent = null;
+        PaymentRefundedEvent? refundedEvent = null;
         switch (result.Status)
         {
             case BillerResultStatus.Confirmed:
@@ -310,6 +386,17 @@ public sealed class PaymentOrchestrator
                 AddTransition(payment, previousComplete, PaymentStatus.Completed, "BillerConfirmed");
                 await _wallet.CaptureAsync(payment.Id, actorId);
                 eventType = "PaymentCompleted";
+                completedEvent = new PaymentCompletedEvent(
+                    EventId: Guid.NewGuid(),
+                    PaymentId: payment.Id,
+                    PaymentReference: payment.Reference,
+                    CustomerId: payment.CustomerId,
+                    AgentId: payment.AgentId,
+                    AgentWalletId: payment.AgentWalletId,
+                    ServiceFee: payment.Fee,
+                    Currency: "EGP",
+                    OccurredAt: DateTimeOffset.UtcNow,
+                    Version: 1);
                 break;
 
             case BillerResultStatus.Refused:
@@ -327,6 +414,14 @@ public sealed class PaymentOrchestrator
                 }
                 await _refunds.RefundFailedPaymentAsync(payment, actorId, cancellationToken);
                 eventType = "PaymentRefunded";
+                refundedEvent = new PaymentRefundedEvent(
+                    EventId: Guid.NewGuid(),
+                    PaymentId: payment.Id,
+                    PaymentReference: payment.Reference,
+                    CustomerId: payment.CustomerId,
+                    Reason: payment.FailureReason ?? "The biller refused the payment.",
+                    OccurredAt: DateTimeOffset.UtcNow,
+                    Version: 1);
                 break;
 
             case BillerResultStatus.Timeout:
@@ -338,39 +433,41 @@ public sealed class PaymentOrchestrator
                 eventType = "PaymentUnknown";
                 break;
         }
+
+        PaymentEventOutbox? outbox = null;
+        if (completedEvent is not null)
+        {
+            outbox = new PaymentEventOutbox(
+                completedEvent.EventId,
+                completedEvent.PaymentId,
+                nameof(PaymentCompletedEvent),
+                JsonSerializer.Serialize(completedEvent),
+                completedEvent.OccurredAt.UtcDateTime);
+            _db.PaymentEventOutboxes.Add(outbox);
+        }
+        else if (refundedEvent is not null)
+        {
+            outbox = new PaymentEventOutbox(
+                refundedEvent.EventId,
+                refundedEvent.PaymentId,
+                nameof(PaymentRefundedEvent),
+                JsonSerializer.Serialize(refundedEvent),
+                refundedEvent.OccurredAt.UtcDateTime);
+            _db.PaymentEventOutboxes.Add(outbox);
+        }
+
         await _db.SaveChangesAsync(cancellationToken);
         if (eventType != null)
         {
             try
             {
-                if (eventType == "PaymentCompleted")
+                if (completedEvent is not null)
                 {
-                    await _eventBus.PublishAsync(
-                        new PaymentCompletedEvent(
-                            EventId: Guid.NewGuid(),
-                            PaymentId: payment.Id,
-                            PaymentReference: payment.Reference,
-                            CustomerId: payment.CustomerId,
-                            AgentId: payment.AgentId,
-                            AgentWalletId: payment.AgentWalletId,
-                            ServiceFee: payment.Fee,
-                            Currency: "EGP",
-                            OccurredAt: DateTimeOffset.UtcNow,
-                            Version: 1),
-                        cancellationToken);
+                    await _eventBus.PublishAsync(completedEvent, cancellationToken);
                 }
-                else if (eventType == "PaymentRefunded")
+                else if (refundedEvent is not null)
                 {
-                    await _eventBus.PublishAsync(
-                        new PaymentRefundedEvent(
-                            EventId: Guid.NewGuid(),
-                            PaymentId: payment.Id,
-                            PaymentReference: payment.Reference,
-                            CustomerId: payment.CustomerId,
-                            Reason: payment.FailureReason ?? "The biller refused the payment.",
-                            OccurredAt: DateTimeOffset.UtcNow,
-                            Version: 1),
-                        cancellationToken);
+                    await _eventBus.PublishAsync(refundedEvent, cancellationToken);
                 }
                 else
                 {
@@ -378,10 +475,21 @@ public sealed class PaymentOrchestrator
                         new PaymentEvent(payment.Id, eventType, DateTime.UtcNow),
                         cancellationToken);
                 }
+
+                if (outbox is not null)
+                {
+                    outbox.MarkProcessed(DateTime.UtcNow);
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
             }
             catch (Exception ex)
             {
-                // Payment persistence and wallet finalization must not depend on notification/event availability.
+                if (outbox is not null)
+                {
+                    outbox.MarkFailed(DateTime.UtcNow, ex.Message);
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
+                // Payment persistence and wallet finalization must not depend on event availability.
                 _logger.LogError(ex, "Could not publish {EventType} for payment {PaymentId}.", eventType, payment.Id);
             }
         }

@@ -6,6 +6,7 @@ using PayLink.Api.Features.FeesCommissions.Models;
 using PayLink.Api.Features.Notifications.Models;
 using PayLink.Api.Features.BillerCatalog.Models;
 using PayLink.Api.Features.Reconciliation.Models;
+using PayLink.Api.Infrastructure.Messaging.Outbox;
 
 using PaymentSettlementRecord =
     PayLink.Api.Features.Payments.Models.SettlementRecord;
@@ -48,8 +49,11 @@ public class PayLinkDbContext : DbContext
     public DbSet<PaymentTransition> PaymentTransitions => Set<PaymentTransition>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<PaymentRefundRequest> PaymentRefundRequests => Set<PaymentRefundRequest>();
     public DbSet<UnknownPaymentRetry> UnknownPaymentRetries
         => Set<UnknownPaymentRetry>();
+    public DbSet<PaymentDispatch> PaymentDispatches => Set<PaymentDispatch>();
+    public DbSet<BillInquiry> BillInquiries => Set<BillInquiry>();
 
     public DbSet<PaymentSettlementRecord> SettlementRecords
      => Set<PaymentSettlementRecord>();
@@ -66,6 +70,7 @@ public class PayLinkDbContext : DbContext
 
     // Notifications
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<PaymentEventOutbox> PaymentEventOutboxes => Set<PaymentEventOutbox>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -173,6 +178,15 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Payment>().Property(p => p.BillerCode).HasMaxLength(80);
         modelBuilder.Entity<Payment>().Property(p => p.BillerAccountRef).HasMaxLength(200);
 
+        modelBuilder.Entity<PaymentEventOutbox>().ToTable("PaymentEventOutbox");
+        modelBuilder.Entity<PaymentEventOutbox>().HasIndex(e => e.EventId).IsUnique();
+        modelBuilder.Entity<PaymentEventOutbox>().HasIndex(e => new { e.Status, e.NextAttemptAtUtc });
+        modelBuilder.Entity<PaymentEventOutbox>().Property(e => e.EventType).HasMaxLength(120);
+        modelBuilder.Entity<PaymentEventOutbox>().Property(e => e.Payload).HasColumnType("text");
+        modelBuilder.Entity<PaymentEventOutbox>().Property(e => e.LastError).HasMaxLength(2000);
+        modelBuilder.Entity<PaymentEventOutbox>().HasOne<Payment>().WithMany()
+            .HasForeignKey(e => e.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<Payment>().HasOne<Customer>().WithMany()
             .HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);
 
@@ -209,10 +223,40 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Refund>().HasOne<Payment>().WithMany()
             .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
 
+        modelBuilder.Entity<PaymentRefundRequest>().ToTable("PaymentRefundRequests");
+        modelBuilder.Entity<PaymentRefundRequest>().Property(r => r.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<PaymentRefundRequest>().Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+        modelBuilder.Entity<PaymentRefundRequest>().HasIndex(r => r.PaymentId);
+        modelBuilder.Entity<PaymentRefundRequest>().HasOne<Payment>().WithMany()
+            .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PaymentRefundRequest>().HasOne<Customer>().WithMany()
+            .HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<UnknownPaymentRetry>().ToTable("UnknownPaymentRetries");
         modelBuilder.Entity<UnknownPaymentRetry>().HasIndex(r => r.PaymentId).IsUnique();
         modelBuilder.Entity<UnknownPaymentRetry>().HasOne<Payment>().WithMany()
             .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<PaymentDispatch>().ToTable("PaymentDispatches");
+        modelBuilder.Entity<PaymentDispatch>().HasIndex(d => d.PaymentId).IsUnique();
+        modelBuilder.Entity<PaymentDispatch>()
+            .HasIndex(d => new { d.Status, d.NextAttemptAtUtc });
+        modelBuilder.Entity<PaymentDispatch>().Property(d => d.Status)
+            .HasConversion<string>().HasMaxLength(16);
+        modelBuilder.Entity<PaymentDispatch>().Property(d => d.LastError)
+            .HasMaxLength(2000);
+        modelBuilder.Entity<PaymentDispatch>().HasOne<Payment>().WithMany()
+            .HasForeignKey(d => d.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<BillInquiry>().ToTable("BillInquiries");
+        modelBuilder.Entity<BillInquiry>().Property(i => i.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<BillInquiry>().Property(i => i.Fee).HasPrecision(18, 2);
+        modelBuilder.Entity<BillInquiry>().Property(i => i.Total).HasPrecision(18, 2);
+        modelBuilder.Entity<BillInquiry>().HasIndex(i => new { i.CustomerId, i.CreatedAtUtc });
+        modelBuilder.Entity<BillInquiry>().HasOne<Customer>().WithMany()
+            .HasForeignKey(i => i.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BillInquiry>().HasOne<BillerService>().WithMany()
+            .HasForeignKey(i => i.ServiceId).OnDelete(DeleteBehavior.Restrict);
 
         // Payment SettlementRecord (explicitly Payments version)
         modelBuilder.Entity<PaymentSettlementRecord>()
@@ -286,6 +330,7 @@ public class PayLinkDbContext : DbContext
 
         modelBuilder.Entity<Notification>().Property(n => n.Status)
             .HasConversion<string>().HasMaxLength(16);
+        modelBuilder.Entity<Notification>().Property(n => n.RetryAttempts).HasDefaultValue(0);
 
         modelBuilder.Entity<Notification>().Property(n => n.Recipient)
             .HasMaxLength(320).IsRequired();

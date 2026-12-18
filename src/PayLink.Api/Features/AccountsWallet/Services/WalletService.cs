@@ -5,6 +5,10 @@ using PayLink.Api.Features.AccountsWallet.Enums;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
 using PayLink.Api.Features.AccountsWallet.Models;
 using PayLink.Api.Infrastructure.Persistence;
+using PayLink.Api.Features.Payments.Enums;
+using PayLink.Api.Features.Payments.Models;
+using Microsoft.Extensions.Options;
+using PayLink.Api.Features.Payments.Fraud;
 
 namespace PayLink.Api.Features.AccountsWallet.Services;
 
@@ -13,15 +17,21 @@ public class WalletService : IWalletService
     private readonly IWalletRepository _wallets;
     private readonly IAccountRepository _accounts;
     private readonly PayLinkDbContext _db;
+    private readonly PaymentFraudOptions _fraudOptions;
+    private readonly ICardAuthorizationService _cardAuthorization;
 
     public WalletService(
         IWalletRepository wallets,
         IAccountRepository accounts,
-        PayLinkDbContext db)
+        PayLinkDbContext db,
+        IOptions<PaymentFraudOptions>? fraudOptions = null,
+        ICardAuthorizationService? cardAuthorization = null)
     {
         _wallets = wallets;
         _accounts = accounts;
         _db = db;
+        _fraudOptions = fraudOptions?.Value ?? new PaymentFraudOptions();
+        _cardAuthorization = cardAuthorization ?? new SimulatedCardAuthorizationService();
     }
 
     // ==========================================
@@ -53,7 +63,8 @@ public class WalletService : IWalletService
         decimal amount,
         TopUpSource source,
         Guid referenceId,
-        Guid actorId)
+        Guid actorId,
+        string? cardNumber = null)
     {
         // Validate input
 
@@ -69,6 +80,13 @@ public class WalletService : IWalletService
         {
             throw new ArgumentException(
                 "Invalid top-up source.");
+        }
+
+        if (source == TopUpSource.Card)
+        {
+            var authorization = await _cardAuthorization.AuthorizeAsync(amount, cardNumber, CancellationToken.None);
+            if (!authorization.Approved)
+                throw new InvalidOperationException(authorization.Reason ?? "The card was declined.");
         }
 
         // Start database transaction
@@ -233,6 +251,33 @@ public class WalletService : IWalletService
         var wallet = await _wallets.LockWalletAsync(walletId);
 
         await EnsureActorExistsAsync(actorId);
+
+        var payment = await _db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId);
+        if (payment is not null)
+        {
+            var customer = await _db.Customers.AsNoTracking()
+                .SingleAsync(c => c.Id == payment.CustomerId);
+            var dailyLimit = customer.VerificationLevel == AccountsWallet.Enums.VerificationLevel.Verified
+                ? _fraudOptions.VerifiedDailyLimitEgp
+                : _fraudOptions.BasicDailyLimitEgp;
+            var start = payment.CreatedAt.Date;
+            var used = await _db.Payments
+                .Where(p => p.CustomerId == payment.CustomerId && p.Id != payment.Id &&
+                    p.CreatedAt >= start &&
+                    (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.FundsHeld ||
+                     p.Status == PaymentStatus.SentToBiller || p.Status == PaymentStatus.Unknown))
+                .SumAsync(p => (decimal?)p.Amount) ?? 0m;
+            if (used + payment.Amount > dailyLimit)
+            {
+                payment.TransitionTo(PaymentStatus.Rejected,
+                    $"Daily payment limit of {dailyLimit:N2} EGP would be exceeded.");
+                _db.PaymentTransitions.Add(new PaymentTransition(payment.Id,
+                    PaymentStatus.Initiated, PaymentStatus.Rejected, "DailyLimitExceeded"));
+                await _db.SaveChangesAsync();
+                await transaction.CommitAsync();
+                return false;
+            }
+        }
 
         // Check duplicate reservation
 
@@ -608,5 +653,44 @@ public class WalletService : IWalletService
 
         await transaction.CommitAsync(cancellationToken);
         return CommissionCreditOutcome.Credited;
+    }
+
+    public async Task CreditRefundAsync(Guid walletId, decimal amount, Guid refundRequestId,
+        Guid paymentId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        ValidateAmount(amount);
+        await using var transaction = await _db.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted, cancellationToken);
+        await _wallets.LockWalletAsync(walletId);
+        await EnsureActorExistsAsync(actorId);
+        var duplicate = await _db.LedgerEntries.AnyAsync(
+            x => x.ReferenceId == refundRequestId &&
+                x.Type == LedgerEntryType.Refund &&
+                x.Bucket == BalanceBucket.Available,
+            cancellationToken);
+        if (!duplicate)
+        {
+            _wallets.AddLedgerEntry(new LedgerEntry
+            {
+                WalletId = walletId,
+                PaymentId = paymentId,
+                ReferenceId = refundRequestId,
+                Type = LedgerEntryType.Refund,
+                Bucket = BalanceBucket.Available,
+                Amount = amount,
+                Reason = "Approved completed-payment refund"
+            });
+            _wallets.AddAuditLog(new AuditLog
+            {
+                ActorId = actorId,
+                Action = "RefundCredit",
+                EntityType = "RefundRequest",
+                EntityId = refundRequestId,
+                Reason = "Support approved completed-payment refund",
+                Details = $"Payment: {paymentId}; Amount: {amount:F2} EGP"
+            });
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
     }
 }

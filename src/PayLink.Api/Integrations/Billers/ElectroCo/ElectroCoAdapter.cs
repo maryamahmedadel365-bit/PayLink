@@ -12,6 +12,30 @@ public sealed class ElectroCoAdapter(HttpClient http, IOptions<BillerAdapterOpti
 {
     private readonly BillerAdapterOptions _options = options.Value;
 
+    public async Task<BillerInquiryResult> InquireAsync(BillerInquiryCommand command, CancellationToken ct)
+    {
+        try
+        {
+            var signature = mapper.SignInquiry(command.AccountReference, _options.ElectroCoSigningSecret);
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"api/v2/inquiries/{Uri.EscapeDataString(command.AccountReference)}");
+            request.Headers.Add("X-API-Version", "2");
+            request.Headers.Add("X-PayLink-Signature", signature);
+            using var response = await http.SendAsync(request, ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return new(BillerResultStatus.Refused, ErrorCode: "ACCOUNT_NOT_FOUND");
+            if (!response.IsSuccessStatusCode) return new(BillerResultStatus.Timeout, Message: "ElectroCo inquiry unavailable.");
+            var result = await response.Content.ReadFromJsonAsync<ElectroCoInquiryResponse>(cancellationToken: ct);
+            return result?.Status == "confirmed"
+                ? new(BillerResultStatus.Confirmed, result.Amount, result.BillerReference)
+                : new(BillerResultStatus.Refused, ErrorCode: result?.ErrorCode ?? "INQUIRY_REFUSED");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        { return new(BillerResultStatus.Timeout, Message: "ElectroCo inquiry timed out."); }
+        catch (HttpRequestException ex)
+        { return new(BillerResultStatus.Timeout, Message: ex.Message); }
+    }
+
     public async Task<BillerPaymentResult> PayAsync(BillerPaymentCommand command, CancellationToken ct)
     {
         try
@@ -78,4 +102,5 @@ public sealed class ElectroCoAdapter(HttpClient http, IOptions<BillerAdapterOpti
     }
 
     private sealed record ElectroCoResponse(string Status, string? BillerReference, string? ErrorCode, string? Message);
+    private sealed record ElectroCoInquiryResponse(string Status, decimal Amount, string? BillerReference, string? ErrorCode);
 }

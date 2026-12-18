@@ -24,6 +24,15 @@ public sealed class ElectroCoV2Mapper
         return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }
 
+    public string SignInquiry(string accountReference, string secret)
+    {
+        if (string.IsNullOrWhiteSpace(secret))
+            throw new InvalidOperationException("ElectroCo v2 signing secret is not configured.");
+        var canonical = $"GET\n/api/v2/inquiries/{accountReference}";
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+    }
+
     public string Sign(ElectroCoV2Request request, string secret)
     {
         if (string.IsNullOrWhiteSpace(secret))

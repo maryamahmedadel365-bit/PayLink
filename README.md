@@ -31,6 +31,10 @@ The stack starts PostgreSQL, the API, and the mock biller service. The API appli
 - Swagger (Development): http://localhost:8080/swagger
 - Mock billers: http://localhost:8081/health
 
+PostgreSQL data is stored in the project-owned named volume
+`paylink_paylink_postgres_data`. Keep the volume for normal restarts. Use
+`docker compose down -v` only when intentionally deleting the local database.
+
 The mock biller service is for local development and testing only. Do not expose it publicly. The configured ElectroCo signing secret is also a local-only value.
 
 Stop the stack with:
@@ -62,6 +66,19 @@ docker compose exec -T db psql -U paylink -d postgres -c "CREATE DATABASE paylin
 export ConnectionStrings__DefaultConnection="Host=localhost;Port=5433;Database=paylink_wallet_test;Username=paylink;Password=paylink_dev"
 export PAYLINK_TEST_CONNECTION="$ConnectionStrings__DefaultConnection"
 dotnet tool install --global dotnet-ef --version 10.0.15
+dotnet ef database update --project src/PayLink.Api --startup-project src/PayLink.Api
+dotnet test PayLink.sln --configuration Release
+```
+
+PowerShell equivalent:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db
+$exists = docker compose -f docker-compose.yml -f docker-compose.local.yml exec -T db psql -U paylink -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='paylink_wallet_test'"
+if ($exists.Trim() -ne '1') { docker compose -f docker-compose.yml -f docker-compose.local.yml exec -T db psql -U paylink -d postgres -c 'CREATE DATABASE paylink_wallet_test;' }
+$testConnection = 'Host=localhost;Port=5433;Database=paylink_wallet_test;Username=paylink;Password=paylink_dev'
+$env:ConnectionStrings__DefaultConnection = $testConnection
+$env:PAYLINK_TEST_CONNECTION = $testConnection
 dotnet ef database update --project src/PayLink.Api --startup-project src/PayLink.Api
 dotnet test PayLink.sln --configuration Release
 ```
@@ -98,10 +115,19 @@ PayLink/
 - `docs/contracts/phase2-shared-contracts.md` — shared module contracts.
 - `docs/review-and-fixes.md` — review findings, applied fixes and outstanding gaps.
 - `docs/deployment/local-deployment.md` — local deployment and rollback notes.
+- `docs/deployment/deployment-comparison.md` — local, AWS and Azure deployment trade-offs.
+- `docs/performance/load-test-evidence.md` — repeatable load-test command and recorded results.
+- `docs/adr/` — accepted architecture decision records.
+- `docs/final-report.md` — implementation, verification and submission handoff.
 
 ## Current implementation scope
 
-The repository contains substantial Phase 2 functionality, including accounts and wallets, payment orchestration, biller adapters, fee/commission handling, fraud rules, notifications and reconciliation. Some requirements remain incomplete; see `docs/review-and-fixes.md` before presenting the project as fully compliant.
+The repository contains the Phase 2 implementation for accounts and wallets,
+payment orchestration, biller adapters, bill inquiry, fee/commission handling,
+fraud rules, durable dispatch and payment events, notifications, refunds,
+reporting and reconciliation. Remaining verification and manual submission
+items are tracked in `docs/phase2-gap-matrix.md`; review that matrix before
+presenting the project as fully compliant.
 
 ## CI
 

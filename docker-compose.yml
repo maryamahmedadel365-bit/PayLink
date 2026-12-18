@@ -13,6 +13,7 @@ services:
       ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=paylink;Username=paylink;Password=paylink_dev"
       PayLink__ApplyMigrations: "true"
       PayLink__Billers__ElectroCoSigningSecret: "local-electroco-secret-change-me"
+      PayLink__Billers__TopUpNetCallbackSecret: "local-topupnet-callback-secret-change-me"
 
     depends_on:
       db:
@@ -22,6 +23,9 @@ services:
 
   db:
     image: postgres:16
+
+    volumes:
+      - paylink_postgres_data:/var/lib/postgresql/data
 
     environment:
       POSTGRES_DB: paylink
@@ -41,5 +45,9 @@ services:
     environment:
       ASPNETCORE_HTTP_PORTS: "8081"
       ElectroCo__SigningSecret: "local-electroco-secret-change-me"
+      TopUpNet__CallbackSecret: "local-topupnet-callback-secret-change-me"
     ports:
       - "127.0.0.1:8081:8081"
+
+volumes:
+  paylink_postgres_data:

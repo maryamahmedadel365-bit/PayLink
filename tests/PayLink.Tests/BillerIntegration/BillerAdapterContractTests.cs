@@ -87,6 +87,43 @@ public sealed class BillerAdapterContractTests
     }
 
     [Fact]
+    public async Task ElectroCo_12SecondResponse_IsTimedOutByTheAdapterBudget()
+    {
+        var providerObservedCancellation = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HttpClient(new StubHandler(async (_, cancellationToken) =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(12), cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                providerObservedCancellation.TrySetResult();
+                throw;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent("{\"status\":\"confirmed\"}") };
+        }))
+        { BaseAddress = new Uri("https://electro.test/") };
+        var adapter = new ElectroCoAdapter(client,
+            Options.Create(new BillerAdapterOptions
+            {
+                ElectroCoSigningSecret = "test-secret",
+                TimeoutSeconds = 10,
+                MaxTransientRetries = 0
+            }),
+            new ElectroCoV2Mapper());
+
+        var result = await adapter.PayAsync(
+            new BillerPaymentCommand("SLOW-PAY-1", "METER-5", 10m, "EGP"), default);
+
+        Assert.Equal(BillerResultStatus.Timeout, result.Status);
+        await providerObservedCancellation.Task.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
     public async Task AquaCo_SendsXmlAndMapsRefusalCode()
     {
         string? sent = null;

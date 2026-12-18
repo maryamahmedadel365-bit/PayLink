@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using PayLink.Api.Features.BillerCatalog.DTOs;
 using PayLink.Api.Features.BillerCatalog.Contracts;
 using PayLink.Api.Features.BillerCatalog.Models;
@@ -8,8 +9,11 @@ using PayLink.Api.Features.AccountsWallet.Models;
 
 namespace PayLink.Api.Features.BillerCatalog.Services;
 
-public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
+public sealed class BillerCatalogService(PayLinkDbContext db, IMemoryCache? cache = null) : IBillerCatalog
 {
+    private static readonly TimeSpan ValidationCacheDuration = TimeSpan.FromSeconds(30);
+    private readonly IMemoryCache _cache = cache ?? new MemoryCache(new MemoryCacheOptions());
+
     public async Task<IReadOnlyList<Biller>> ListAsync(CancellationToken ct, bool includeDisabled = false)
     {
         var query = db.Billers.AsQueryable();
@@ -59,20 +63,42 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
     public async Task<CatalogPaymentValidation> ValidatePaymentAsync(Guid serviceId, decimal amount,
         IReadOnlyDictionary<string, string> customerInputs, CancellationToken ct)
     {
-        var service = await db.BillerServices.Include(x => x.Biller)
-            .Include(x => x.InputFields).AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == serviceId, ct);
+        var service = await GetValidationSnapshotAsync(serviceId, ct);
         if (service is null) return new(false, null, ["Biller service was not found."]);
         var errors = new List<string>();
-        if (!service.IsEnabled || service.Biller is null || !service.Biller.IsEnabled)
+        if (!service.IsEnabled || !service.BillerIsEnabled)
             errors.Add("This biller service is disabled.");
         if (amount < service.MinimumAmount || amount > service.MaximumAmount)
             errors.Add($"Amount must be between {service.MinimumAmount:0.00} and {service.MaximumAmount:0.00} EGP.");
-        errors.AddRange(ValidateInput(service, customerInputs));
-        var snapshot = new BillerServiceSnapshot(service.Id, service.Biller?.Code ?? "",
-            service.Biller?.Name ?? "", service.Biller?.Protocol ?? "",
+        errors.AddRange(ValidateInput(service.InputFields, customerInputs));
+        var snapshot = new BillerServiceSnapshot(service.Id, service.BillerCode,
+            service.BillerName, service.BillerProtocol,
             service.MinimumAmount, service.MaximumAmount);
         return new(errors.Count == 0, snapshot, errors);
+    }
+
+    private async Task<ValidationSnapshot?> GetValidationSnapshotAsync(Guid serviceId, CancellationToken ct)
+    {
+        return await _cache.GetOrCreateAsync($"biller-validation:{serviceId}", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = ValidationCacheDuration;
+            var service = await db.BillerServices.Include(x => x.Biller)
+                .Include(x => x.InputFields).AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == serviceId, ct);
+            return service is null
+                ? null
+                : new ValidationSnapshot(
+                    service.Id,
+                    service.IsEnabled,
+                    service.Biller?.IsEnabled == true,
+                    service.Biller?.Code ?? "",
+                    service.Biller?.Name ?? "",
+                    service.Biller?.Protocol ?? "",
+                    service.MinimumAmount,
+                    service.MaximumAmount,
+                    service.InputFields.Select(field => new InputValidationRule(
+                        field.Name, field.Label, field.IsRequired, field.ValidationPattern)).ToArray());
+        });
     }
 
     public async Task<Biller?> UpdateAsync(Guid id, UpdateBillerDto dto, Guid actorId, CancellationToken ct)
@@ -91,7 +117,12 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
             Reason = "Admin catalog management",
             Details = $"Before: {previous}. After: Name={entity.Name}; Category={entity.Category}; Protocol={entity.Protocol}; Enabled={entity.IsEnabled}."
         });
-        await db.SaveChangesAsync(ct); return entity;
+        await db.SaveChangesAsync(ct);
+        foreach (var serviceId in await db.BillerServices
+                     .Where(service => service.BillerId == id)
+                     .Select(service => service.Id).ToListAsync(ct))
+            _cache.Remove($"biller-validation:{serviceId}");
+        return entity;
     }
 
     public async Task<BillerService?> AddServiceAsync(Guid billerId, CreateBillerServiceDto dto, Guid actorId, CancellationToken ct)
@@ -123,7 +154,9 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
             Reason = "Admin catalog management",
             Details = $"Created service {service.Code} for biller {biller.Code}; bounds={service.MinimumAmount:0.00}-{service.MaximumAmount:0.00} EGP."
         });
-        await db.SaveChangesAsync(ct); return service;
+        await db.SaveChangesAsync(ct);
+        _cache.Remove($"biller-validation:{service.Id}");
+        return service;
     }
 
     public async Task<BillerService?> UpdateServiceAsync(Guid id, UpdateBillerServiceDto dto, Guid actorId, CancellationToken ct)
@@ -145,7 +178,9 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
             Reason = "Admin catalog management",
             Details = $"Before: {previous}. After: Name={service.Name}; Min={service.MinimumAmount}; Max={service.MaximumAmount}; Enabled={service.IsEnabled}."
         });
-        await db.SaveChangesAsync(ct); return service;
+        await db.SaveChangesAsync(ct);
+        _cache.Remove($"biller-validation:{service.Id}");
+        return service;
     }
 
     public static void ValidateAmounts(decimal min, decimal max)
@@ -155,9 +190,15 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
     }
 
     public static IReadOnlyList<string> ValidateInput(BillerService service, IReadOnlyDictionary<string, string> values)
+        => ValidateInput(service.InputFields.Select(field => new InputValidationRule(
+            field.Name, field.Label, field.IsRequired, field.ValidationPattern)), values);
+
+    private static IReadOnlyList<string> ValidateInput(
+        IEnumerable<InputValidationRule> fields,
+        IReadOnlyDictionary<string, string> values)
     {
         var errors = new List<string>();
-        foreach (var field in service.InputFields)
+        foreach (var field in fields)
         {
             values.TryGetValue(field.Name, out var value);
             if (field.IsRequired && string.IsNullOrWhiteSpace(value))
@@ -201,4 +242,21 @@ public sealed class BillerCatalogService(PayLinkDbContext db) : IBillerCatalog
             !Regex.IsMatch(code, "^[A-Za-z0-9_-]+$"))
             throw new ArgumentException("Biller code must contain only letters, digits, underscore or hyphen.");
     }
+
+    private sealed record ValidationSnapshot(
+        Guid Id,
+        bool IsEnabled,
+        bool BillerIsEnabled,
+        string BillerCode,
+        string BillerName,
+        string BillerProtocol,
+        decimal MinimumAmount,
+        decimal MaximumAmount,
+        IReadOnlyList<InputValidationRule> InputFields);
+
+    private sealed record InputValidationRule(
+        string Name,
+        string Label,
+        bool IsRequired,
+        string? ValidationPattern);
 }

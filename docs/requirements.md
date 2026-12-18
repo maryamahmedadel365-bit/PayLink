@@ -404,8 +404,17 @@ All 28 FRs are covered and the total is above the minimum of 25 stories.
 
 ### Open points to confirm
 
-- AMB-12 needs the TA's answer.
+- AMB-12 needs the TA's answer before the charged wallet is treated as final.
 - AMB-3, AMB-5 and AMB-13 affect the class, state and ER diagrams, so they must be agreed with Member B and Member D before those diagrams are finished.
+- Fee-income accounting must define its destination ledger/account and exactly-once behavior before the financial workflow is finalized.
+- The bill-inquiry request/response contract must be agreed between Payment Processing and Biller Integration before the inquiry endpoint is finalized.
+- Callback authentication must define signing, replay protection and secret-rotation rules before callback handling is finalized.
+- Durable event delivery must define outbox/retry persistence and the evolution path beyond the initial in-process bus before event-driven deployment is finalized.
+- The final payment-to-wallet-hold relationship must be agreed before cross-feature migrations are merged.
+- The stable service identity used by the catalog and fee rules (`ServiceType` or `ServiceId`) must be agreed before service-ID-based pricing is added.
+
+The detailed status and responsible members for these decisions are maintained
+in [docs/contracts/phase2-shared-contracts.md](contracts/phase2-shared-contracts.md).
 
 ## 8. Roles
 
