@@ -11,6 +11,25 @@ public sealed class TopUpNetAdapter(HttpClient http, IOptions<BillerAdapterOptio
 {
     private readonly BillerAdapterOptions _settings = options.Value;
 
+    public async Task<BillerInquiryResult> InquireAsync(BillerInquiryCommand command, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await http.GetAsync($"api/inquiries/{Uri.EscapeDataString(command.AccountReference)}", ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return new(BillerResultStatus.Refused, ErrorCode: "ACCOUNT_NOT_FOUND");
+            if (!response.IsSuccessStatusCode) return new(BillerResultStatus.Timeout);
+            var result = await response.Content.ReadFromJsonAsync<TopUpNetInquiry>(cancellationToken: ct);
+            return result?.Status == "confirmed"
+                ? new(BillerResultStatus.Confirmed, result.Amount, result.ProviderReference)
+                : new(BillerResultStatus.Refused, ErrorCode: result?.ErrorCode ?? "INQUIRY_REFUSED");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        { return new(BillerResultStatus.Timeout, Message: "TopUpNet inquiry timed out."); }
+        catch (HttpRequestException ex)
+        { return new(BillerResultStatus.Timeout, Message: ex.Message); }
+    }
+
     public async Task<BillerPaymentResult> PayAsync(BillerPaymentCommand command, CancellationToken ct)
     {
         try
@@ -69,4 +88,5 @@ public sealed class TopUpNetAdapter(HttpClient http, IOptions<BillerAdapterOptio
     }
 
     private sealed record TopUpNetAccepted(string Status, string? ProviderReference, string? ErrorCode);
+    private sealed record TopUpNetInquiry(string Status, decimal Amount, string? ProviderReference, string? ErrorCode);
 }

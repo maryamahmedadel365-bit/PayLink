@@ -317,6 +317,11 @@ public class PaymentOrchestratorTests
                     status == BillerResultStatus.Refused ? "Biller refused" : null));
         }
 
+        public Task<BillerInquiryResult> InquireAsync(
+            BillerInquiryCommand command,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new BillerInquiryResult(BillerResultStatus.Confirmed, 100m));
+
         public Task<BillerPaymentResult> QueryStatusAsync(
             string paymentReference,
             CancellationToken cancellationToken) =>

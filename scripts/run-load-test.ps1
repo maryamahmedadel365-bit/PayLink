@@ -108,6 +108,20 @@ foreach ($loadAccount in $accounts) {
         } | Out-Null
 }
 
+foreach ($loadAccount in $accounts) {
+    $accountReference = "METER-LOAD-$($loadAccount.Id.ToString('N').Substring(0, 12))"
+    $inquiry = Invoke-ApiJson -Method Post -Uri "$api/api/payments/inquiries" `
+        -Headers @{ Authorization = "Bearer $($loadAccount.Token)" } -Body @{
+            customerId = $loadAccount.Id
+            serviceId = $service.id
+            billerCode = "ELECTROCO"
+            billerAccountRef = $accountReference
+        }
+    $loadAccount | Add-Member -NotePropertyName InquiryId -NotePropertyValue $inquiry.inquiryId -Force
+    $loadAccount | Add-Member -NotePropertyName InquiryAmount -NotePropertyValue ([decimal]$inquiry.amount) -Force
+    $loadAccount | Add-Member -NotePropertyName InquiryAccountReference -NotePropertyValue $accountReference -Force
+}
+
 $results = [System.Collections.Generic.List[object]]::new()
 $pending = [System.Collections.Generic.List[object]]::new()
 $httpHandler = [System.Net.Http.HttpClientHandler]::new()
@@ -128,9 +142,10 @@ for ($second = 0; $second -lt $DurationSeconds; $second++) {
             agentId = $null
             serviceId = $service.id
             billerCode = "ELECTROCO"
-            billerAccountRef = "METER-$second-$requestNumber"
-            amount = $Amount
+            billerAccountRef = $loadAccount.InquiryAccountReference
+            amount = $loadAccount.InquiryAmount
             idempotencyKey = "load-$second-$requestNumber-$([Guid]::NewGuid().ToString('N'))"
+            inquiryId = $loadAccount.InquiryId
         } | ConvertTo-Json -Compress
         $content = [System.Net.Http.StringContent]::new(
             $payload,

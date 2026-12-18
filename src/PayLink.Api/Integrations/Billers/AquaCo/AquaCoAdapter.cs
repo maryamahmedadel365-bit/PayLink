@@ -9,6 +9,33 @@ namespace PayLink.Api.Integrations.Billers.AquaCo;
 
 public sealed class AquaCoAdapter(HttpClient http, IOptions<BillerAdapterOptions> options) : IBillerAdapter
 {
+    public async Task<BillerInquiryResult> InquireAsync(BillerInquiryCommand command, CancellationToken ct)
+    {
+        try
+        {
+            var xml = new XDocument(new XElement("InquiryRequest",
+                new XElement("CustomerNumber", command.AccountReference)));
+            using var response = await http.PostAsync("soap/inquiries",
+                new StringContent(xml.ToString(SaveOptions.DisableFormatting), System.Text.Encoding.UTF8, "application/xml"), ct);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return new(BillerResultStatus.Refused, ErrorCode: "ACCOUNT_NOT_FOUND");
+            if (!response.IsSuccessStatusCode) return new(BillerResultStatus.Timeout, Message: "AquaCo inquiry unavailable.");
+            var doc = XDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var amount = decimal.TryParse(doc.Root?.Element("BillAmount")?.Value,
+                System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+                ? parsed : 0m;
+            return doc.Root?.Element("Result")?.Value == "OK" && amount > 0m
+                ? new(BillerResultStatus.Confirmed, amount, doc.Root?.Element("BillerReference")?.Value)
+                : new(BillerResultStatus.Refused, ErrorCode: doc.Root?.Element("ErrorCode")?.Value ?? "INQUIRY_REFUSED");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        { return new(BillerResultStatus.Timeout, Message: "AquaCo inquiry timed out."); }
+        catch (HttpRequestException ex)
+        { return new(BillerResultStatus.Timeout, Message: ex.Message); }
+        catch (System.Xml.XmlException)
+        { return new(BillerResultStatus.Refused, ErrorCode: "INVALID_XML_RESPONSE"); }
+    }
+
     public async Task<BillerPaymentResult> PayAsync(BillerPaymentCommand command, CancellationToken ct)
     {
         try

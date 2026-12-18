@@ -55,6 +55,23 @@ app.MapGet("/electroco/api/v2/payments/{reference}", (string reference, HttpRequ
     return Results.Ok(new { status = "confirmed", billerReference = "ECO-" + reference });
 });
 
+app.MapGet("/electroco/api/v2/inquiries/{accountReference}", (string accountReference, HttpRequest request) =>
+{
+    var supplied = request.Headers["X-PayLink-Signature"].ToString();
+    if (request.Headers["X-API-Version"] != "2") return Results.BadRequest(new { error = "API version 2 is required." });
+    var canonical = $"GET\n/api/v2/inquiries/{accountReference}";
+    using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(electroCoSigningSecret));
+    var expected = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+    var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
+    var expectedBytes = Encoding.UTF8.GetBytes(expected);
+    if (suppliedBytes.Length != expectedBytes.Length ||
+        !CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedBytes))
+        return Results.Unauthorized();
+    if (accountReference.StartsWith("REFUSE", StringComparison.OrdinalIgnoreCase))
+        return Results.NotFound();
+    return Results.Ok(new { status = "confirmed", amount = 350.00m, billerReference = "ECO-INQ-" + accountReference });
+});
+
 app.MapPost("/aquaco/soap/payments", async (HttpRequest request, CancellationToken ct) =>
 {
     using var reader = new StreamReader(request.Body);
@@ -65,6 +82,16 @@ app.MapPost("/aquaco/soap/payments", async (HttpRequest request, CancellationTok
             "application/xml");
     return Results.Content("<PaymentResponse><Result>OK</Result><ConfirmationCode>AQUA-MOCK-001</ConfirmationCode></PaymentResponse>",
         "application/xml");
+});
+
+app.MapPost("/aquaco/soap/inquiries", async (HttpRequest request, CancellationToken ct) =>
+{
+    using var reader = new StreamReader(request.Body);
+    var xml = XDocument.Parse(await reader.ReadToEndAsync(ct));
+    var account = xml.Root?.Element("CustomerNumber")?.Value;
+    if (account?.StartsWith("REFUSE", StringComparison.OrdinalIgnoreCase) == true)
+        return Results.Content("<InquiryResponse><Result>ERROR</Result><ErrorCode>ACCOUNT_NOT_FOUND</ErrorCode></InquiryResponse>", "application/xml");
+    return Results.Content("<InquiryResponse><Result>OK</Result><BillAmount>350.00</BillAmount><BillerReference>AQUA-INQ-001</BillerReference></InquiryResponse>", "application/xml");
 });
 
 app.MapPost("/topupnet/api/payments", (TopUpNetPaymentRequest payment) =>
@@ -79,6 +106,12 @@ app.MapGet("/topupnet/api/payments/{reference}", (string reference) =>
 {
     if (!topUpResults.TryGetValue(reference, out var state)) return Results.NotFound();
     return Results.Ok(new { status = state.Status, providerReference = state.ProviderReference });
+});
+
+app.MapGet("/topupnet/api/inquiries/{accountReference}", (string accountReference) =>
+{
+    if (accountReference.StartsWith("REFUSE", StringComparison.OrdinalIgnoreCase)) return Results.NotFound();
+    return Results.Ok(new { status = "confirmed", amount = 100.00m, providerReference = "TUN-INQ-" + accountReference });
 });
 
 app.MapPost("/topupnet/simulate-callback/{reference}/{status}",

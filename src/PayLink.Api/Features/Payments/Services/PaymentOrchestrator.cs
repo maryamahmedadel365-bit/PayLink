@@ -51,12 +51,13 @@ public sealed class PaymentOrchestrator
     private readonly PaymentRetryOptions _retryOptions;
     private readonly ILogger<PaymentOrchestrator> _logger;
     private readonly IBillerCatalog? _catalog;
+    private readonly BillInquiryService? _inquiries;
 
     public PaymentOrchestrator(PayLinkDbContext db, IAccountService accounts, IWalletService wallet,
         RefundService refunds, IFeeCalculator fees, IBillerAdapterFactory billers, FraudCheckService fraud,
         IPaymentEventPublisher events, IEventBus eventBus,
         IOptions<PaymentRetryOptions> retryOptions, ILogger<PaymentOrchestrator> logger,
-        IBillerCatalog? catalog = null)
+        IBillerCatalog? catalog = null, BillInquiryService? inquiries = null)
     {
         _db = db; _accounts = accounts; _wallet = wallet; _refunds = refunds; _fees = fees; _billers = billers;
         _fraud = fraud;
@@ -65,6 +66,7 @@ public sealed class PaymentOrchestrator
         _retryOptions = retryOptions.Value;
         _logger = logger;
         _catalog = catalog;
+        _inquiries = inquiries;
         if (_retryOptions.UnknownRetryDelayMinutes.Length == 0 ||
             _retryOptions.UnknownRetryDelayMinutes.Any(delay => delay < 1))
             throw new InvalidOperationException("Unknown retry delays must contain positive minute values.");
@@ -87,6 +89,21 @@ public sealed class PaymentOrchestrator
         if (actorId != request.CustomerId && (request.AgentId != actorId ||
             (await _accounts.GetAccountAsync(actorId))?.AccountType != "Agent"))
             throw new UnauthorizedAccessException("Only the customer or the assigned agent can submit this payment.");
+
+        if (_inquiries is not null && !request.InquiryId.HasValue)
+            throw new ArgumentException("A valid bill inquiry is required before payment.");
+
+        BillInquiry? inquiry = null;
+        if (request.InquiryId.HasValue && _inquiries is not null)
+        {
+            inquiry = await _inquiries.GetValidAsync(request.InquiryId.Value, request.CustomerId,
+                cancellationToken) ?? throw new ArgumentException("The bill inquiry is missing or expired.");
+            if (inquiry.ServiceId != request.ServiceId ||
+                !string.Equals(inquiry.BillerCode, request.BillerCode, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(inquiry.AccountReference, request.BillerAccountRef, StringComparison.Ordinal) ||
+                inquiry.Amount != request.Amount)
+                throw new ArgumentException("The payment does not match the bill inquiry.");
+        }
 
         // Authorize the caller before replaying an idempotent result.
         var existing = await _db.IdempotencyRecords.AsNoTracking()
@@ -120,8 +137,8 @@ public sealed class PaymentOrchestrator
         var agentWalletId = await ResolveAgentWalletIdAsync(
             request.AgentId);
 
-        var fee = await _fees.CalculateAsync(request.ServiceId, request.BillerCode, request.Amount,
-            DateTime.UtcNow, cancellationToken);
+        var fee = inquiry?.Fee ?? await _fees.CalculateAsync(request.ServiceId, request.BillerCode,
+            request.Amount, DateTime.UtcNow, cancellationToken);
         if (fee < 0m || fee != decimal.Round(fee, 2))
             throw new InvalidOperationException("Fee calculator returned an invalid EGP amount.");
 

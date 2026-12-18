@@ -37,8 +37,8 @@ it can be claimed as complete.
 
 | Requirement or outcome | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
-| Bill inquiry before payment (FR-8) | Open - implement | Add a common inquiry contract, provider implementations, mock responses, an inquiry endpoint, and payment validation that uses the inquiry result instead of trusting a client-supplied amount. | Member 3 for adapters; Member 2 for payment API |
-| Secure TopUpNet callbacks (FR-14) | Open - implement | Define callback authentication, validate signatures/secrets before processing, and test invalid, replayed and duplicate callbacks. | Member 3 |
+| Bill inquiry before payment (FR-8) | Implemented - verify | Common adapter inquiry contract, ElectroCo/AquaCo/TopUpNet provider implementations, mock responses, persisted five-minute inquiries, inquiry endpoint, and payment binding are implemented. | Member 3 for adapters; Member 2 for payment API |
+| Secure TopUpNet callbacks (FR-14) | Implemented - verify | HMAC-SHA256 callback authentication, Compose/development secrets, mock signing and tests for invalid, replayed and duplicate callbacks are implemented. | Member 3 |
 | Distributed idempotency (FR-10/NFR-1) | Open - implement | Replace process-local payment locking with a database-backed claim/lease or equivalent and add multi-request concurrency tests. | Member 2 |
 | Atomic daily-limit enforcement (FR-18) | Open - implement | Serialize the daily-limit read and payment creation in one database transaction and test concurrent requests. | Member 2 |
 | Transactional payment events (FR-11/FR-12) | Open - implement | Store completion events atomically with payment and wallet changes through an outbox or an approved durable equivalent. | Member 4 with Member 2 |
@@ -72,6 +72,7 @@ it can be claimed as complete.
 | PostgreSQL schema | Dedicated `paylink_wallet_test` database has all 12 EF migrations applied; the complete suite passes 134/134 after migration. | Pass |
 | API health and documentation | `GET /health` returns 200 and `/swagger/v1/swagger.json` returns 200. | Pass |
 | Public catalog endpoint | `GET /api/billers` returns 200 with the three seeded billers. | Pass |
+| Bill inquiry and payment binding | `POST /api/payments/inquiries` stores the provider amount/fee for five minutes; authenticated payment requests require a matching inquiry ID. | Pending Compose verification |
 | Anonymous authorization | Anonymous payment POST and admin-only biller POST both return 401. | Pass |
 | Automated host-level API coverage | Five `ApiHostIntegrationTests` use `WebApplicationFactory` with an isolated in-memory database and test health, Swagger, catalog serialization, anonymous authentication and role restrictions. | Pass |
 
@@ -120,8 +121,8 @@ The full PostgreSQL-backed test suite was run after resetting the isolated test 
 
 1. Which wallet pays for an agent-initiated customer payment.
 2. Whether fee income is a wallet-ledger entry and which service owns it.
-3. The bill-inquiry request/result contract and how inquiry results are bound to payments.
-4. TopUpNet callback authentication and secret-rotation behavior.
+3. The bill-inquiry request/result contract and how inquiry results are bound to payments. **Resolved in code:** persisted five-minute inquiry IDs are required by the API payment path.
+4. TopUpNet callback authentication and secret-rotation behavior. **Resolved for local Phase 2:** HMAC-SHA256 with a configured shared secret; rotation remains an operational deployment step.
 5. The durable event approach: transactional outbox, broker, or equivalent service split.
 6. At-least-once delivery and duplicate-consumer behavior.
 7. The final service-category identifiers used by fee calculation.

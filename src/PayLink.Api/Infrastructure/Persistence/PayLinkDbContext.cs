@@ -51,6 +51,7 @@ public class PayLinkDbContext : DbContext
     public DbSet<UnknownPaymentRetry> UnknownPaymentRetries
         => Set<UnknownPaymentRetry>();
     public DbSet<PaymentDispatch> PaymentDispatches => Set<PaymentDispatch>();
+    public DbSet<BillInquiry> BillInquiries => Set<BillInquiry>();
 
     public DbSet<PaymentSettlementRecord> SettlementRecords
      => Set<PaymentSettlementRecord>();
@@ -225,6 +226,16 @@ public class PayLinkDbContext : DbContext
             .HasMaxLength(2000);
         modelBuilder.Entity<PaymentDispatch>().HasOne<Payment>().WithMany()
             .HasForeignKey(d => d.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<BillInquiry>().ToTable("BillInquiries");
+        modelBuilder.Entity<BillInquiry>().Property(i => i.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<BillInquiry>().Property(i => i.Fee).HasPrecision(18, 2);
+        modelBuilder.Entity<BillInquiry>().Property(i => i.Total).HasPrecision(18, 2);
+        modelBuilder.Entity<BillInquiry>().HasIndex(i => new { i.CustomerId, i.CreatedAtUtc });
+        modelBuilder.Entity<BillInquiry>().HasOne<Customer>().WithMany()
+            .HasForeignKey(i => i.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BillInquiry>().HasOne<BillerService>().WithMany()
+            .HasForeignKey(i => i.ServiceId).OnDelete(DeleteBehavior.Restrict);
 
         // Payment SettlementRecord (explicitly Payments version)
         modelBuilder.Entity<PaymentSettlementRecord>()
