@@ -41,7 +41,8 @@ This review compares the current Phase 2 implementation with `docs/requirements.
 The source was statically inspected and updated. The current workspace has now
 verified the Release build, the PostgreSQL migrations, the standard Compose
 startup, both health endpoints, and the full PostgreSQL-backed test suite
-(134 passed, 0 failed). Live API smoke checks also verified health, Swagger,
+(139 passed, 0 failed). Live API smoke checks and host-level API integration
+tests also verified health, Swagger,
 the public biller catalog and anonymous authorization responses. Coverage
 threshold enforcement is now configured;
 load testing and the remaining

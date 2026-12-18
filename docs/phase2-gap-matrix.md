@@ -55,8 +55,8 @@ it can be claimed as complete.
 
 | Requirement | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
-| Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The clean PostgreSQL-backed suite currently passes 134/134 tests. | Relevant feature owner; Member 4 coordinates |
-| API and database integration coverage | Open - add | PostgreSQL migrations and live HTTP smoke checks are verified, but the test project still lacks host-level API integration tests for endpoint behavior and authorization roles. | Member 2 with Member 1 |
+| Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The clean PostgreSQL-backed suite currently passes 139/139 tests. | Relevant feature owner; Member 4 coordinates |
+| API and database integration coverage | Implemented - verified | Twelve EF migrations and five `ApiHostIntegrationTests` cover health, Swagger, catalog serialization, anonymous authentication and role restrictions; the clean suite passes 139/139. | Member 2 with Member 1 |
 | At least 20 documented REST endpoints | Implemented - verified | The generated Swagger document contains 26 paths and 28 operations, matching the 26 controller operations plus `/` and `/health`. | Member 4 |
 | Domain coverage above 70% | Implemented - verify | Current baseline is 71.44% (1,583/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
 | 100 payments per second for one minute | Open - implement | Add a repeatable load test and record throughput, error rate and p95 latency. | Member 4 |
@@ -73,11 +73,11 @@ it can be claimed as complete.
 | API health and documentation | `GET /health` returns 200 and `/swagger/v1/swagger.json` returns 200. | Pass |
 | Public catalog endpoint | `GET /api/billers` returns 200 with the three seeded billers. | Pass |
 | Anonymous authorization | Anonymous payment POST and admin-only biller POST both return 401. | Pass |
-| Automated host-level API coverage | The test project contains controller/service tests but no `WebApplicationFactory` or equivalent HTTP-host integration test suite. | Gap |
+| Automated host-level API coverage | Five `ApiHostIntegrationTests` use `WebApplicationFactory` with an isolated in-memory database and test health, Swagger, catalog serialization, anonymous authentication and role restrictions. | Pass |
 
 ### Mandatory hard-case evidence
 
-The full PostgreSQL-backed test suite was run after resetting the isolated test database: **134 passed, 0 failed, 0 skipped**. The evidence map below records the direct automated evidence for every case.
+The full PostgreSQL-backed test suite was run after resetting the isolated test database: **139 passed, 0 failed, 0 skipped**. The evidence map below records the direct automated evidence for every case.
 
 | Required hard case | Evidence | Result | Owner |
 | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ The full PostgreSQL-backed test suite was run after resetting the isolated test 
 | .NET SDK | Available and reported as `10.0.405` in the user terminal. | Continue using the pinned project tool/package versions. |
 | Docker engine | User terminal successfully ran `docker info` and `hello-world`. | Continue using Docker Desktop with the `docker-users` group enabled. |
 | Compose syntax | Standard and local-overlay configurations parse successfully. | Keep both configurations valid after future Compose changes. |
-| PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 134 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
+| PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 139 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
 | CI | Workflow runs restore, format, build, migration, tests, coverage collection, scoped threshold enforcement, image build and local deployment. Local format verification passed; the current coverage report is at `TestResults/**/coverage.cobertura.xml`. | Keep the threshold check green after future code changes. |
 | Repository state | Documentation and the verified API catalog fixes are present on `ci-coverage-baseline`; no unrelated changes are visible. | Keep each future subtask isolated and reviewed. |
 

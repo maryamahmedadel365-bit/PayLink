@@ -301,3 +301,5 @@ app.MapControllers();
 // 16. Run Application
 
 app.Run();
+
+public partial class Program;

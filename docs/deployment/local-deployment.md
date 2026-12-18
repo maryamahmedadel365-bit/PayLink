@@ -79,4 +79,4 @@ The following baseline was verified in the project workspace:
 - The generated Swagger document contains 26 paths and 28 operations; all 26
   controller routes plus `/` and `/health` are documented.
 - The PostgreSQL database applies 12 EF Core migrations.
-- The PostgreSQL-backed test suite passes 134 tests with 0 failures.
+- The PostgreSQL-backed test suite passes 139 tests with 0 failures.
