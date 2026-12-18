@@ -1,0 +1,109 @@
+# PayLink Phase 2 Gap Matrix
+
+This document is the working checklist for completing the whole project. It was
+created from the student brief, the Phase 2 work-distribution document, the
+current repository, `docs/review-and-fixes.md`, and the team coordination notes.
+
+It is a status matrix, not a replacement for the requirements or the final
+report. A feature marked **Implemented - verify** exists in the repository but
+still needs the relevant automated test, integration check, or evidence before
+it can be claimed as complete.
+
+## Status legend
+
+- **Implemented - verify:** code exists; verification or evidence is still required.
+- **Open - implement:** the requirement is missing or incomplete.
+- **Decision required:** implementation depends on an agreed team or TA decision.
+- **Deferred:** explicitly optional in the brief.
+- **Submission evidence:** documentation, history, or final-deliverable work.
+
+## Current repository baseline
+
+| Area | Current state | Owner for follow-up |
+| --- | --- | --- |
+| Worktree | Clean on `main`, tracking `origin/main`. | Member 4 |
+| Tags | `phase-1` exists; `final` does not yet exist. | Member 4 |
+| Technology | ASP.NET Core/.NET 10, PostgreSQL 16, EF Core migrations, Docker Compose, GitHub Actions and xUnit are present. | Member 4 |
+| Accounts and Wallet | Registration, verification, account status, ledger-backed wallets, holds, top-ups, refunds for failed payments and commission credit are implemented. | Member 1 |
+| Biller Catalog | Catalog, services, input fields, validation and development seeding are implemented. | Member 3 |
+| Payment Processing | Lifecycle, basic idempotency, fraud rules, timeout handling, unknown-payment retry and callback integration are implemented. | Member 2 |
+| Biller Integration | ElectroCo, AquaCo and TopUpNet adapters/mock endpoints, ElectroCo v2 mapping and settlement CSV normalization are present. | Member 3 |
+| Fees and Commissions | Fixed, percentage, tiered and promotion-aware fee strategies plus agent commission handling are present. | Member 4 |
+| Notifications | Persistence, event handlers, templates, channels, deduplication and retry-limit behavior are present. | Member 4 |
+| Reconciliation | Settlement ingestion, normalized records, matching and difference reports are present. | Member 2 |
+| Local deployment | API, PostgreSQL and mock billers are defined in Compose; full smoke verification is still required. | Member 4 |
+
+## Functional gaps
+
+| Requirement or outcome | Status | Required completion work | Owner |
+| --- | --- | --- | --- |
+| Bill inquiry before payment (FR-8) | Open - implement | Add a common inquiry contract, provider implementations, mock responses, an inquiry endpoint, and payment validation that uses the inquiry result instead of trusting a client-supplied amount. | Member 3 for adapters; Member 2 for payment API |
+| Secure TopUpNet callbacks (FR-14) | Open - implement | Define callback authentication, validate signatures/secrets before processing, and test invalid, replayed and duplicate callbacks. | Member 3 |
+| Distributed idempotency (FR-10/NFR-1) | Open - implement | Replace process-local payment locking with a database-backed claim/lease or equivalent and add multi-request concurrency tests. | Member 2 |
+| Atomic daily-limit enforcement (FR-18) | Open - implement | Serialize the daily-limit read and payment creation in one database transaction and test concurrent requests. | Member 2 |
+| Transactional payment events (FR-11/FR-12) | Open - implement | Store completion events atomically with payment and wallet changes through an outbox or an approved durable equivalent. | Member 4 with Member 2 |
+| Runtime fee and limit editing (FR-24) | Open - implement | Persist editable settings, add admin endpoints, and audit every change. | Member 4 |
+| Durable notification retry (FR-23) | Open - implement | Move retries to durable background processing so failures survive process restarts. | Member 4 |
+| Audit invariant (FR-25) | Implemented - verify | Add integration evidence that every money movement has exactly one audit record with actor, time and reason. | Member 1 |
+| Completed-payment refund request/approval (FR-27) | Open - implement | Add a separate refund-request lifecycle; keep the original payment `Completed` and create compensating ledger entries only after approval. | Member 2 |
+| Daily aggregate reporting (FR-28) | Open - implement | Define date and biller grouping semantics and add the reporting service and endpoint. | Member 2 |
+| Simulated card approval/decline (FR-4) | Open - implement | Add a fake card-authorization contract and explicit approved/declined behavior and tests. | Member 1 |
+| Agent wallet source (AMB-12) | Decision required | Confirm with the TA whether the customer or agent wallet is charged, then align payment, wallet and commission behavior. | Member 1 with Member 2 |
+| NetCo daily batch | Deferred | Keep the integration boundary extensible; implementation is optional after the three mandatory billers and all required evidence are complete. | Member 3 |
+
+## Quality, technical, and operational gaps
+
+| Requirement | Status | Required completion work | Owner |
+| --- | --- | --- | --- |
+| Eight mandatory hard cases | Implemented - verify | Ensure there is one automated test for each case and that all run in CI. | Relevant feature owner; Member 4 coordinates |
+| API and database integration coverage | Implemented - verify | Run the full PostgreSQL-backed suite and add missing endpoint, authorization and migration tests. | Member 2 with Member 1 |
+| At least 20 documented REST endpoints | Implemented - verify | Count the actual endpoints and confirm all are represented in OpenAPI. | Member 4 |
+| Domain coverage above 70% | Implemented - verify | Current baseline is 71.44% (1,583/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
+| 100 payments per second for one minute | Open - implement | Add a repeatable load test and record throughput, error rate and p95 latency. | Member 4 |
+| Biller outage isolation | Implemented - verify | Run a resilience test proving one failed biller does not stop other billers. | Member 3 |
+| ElectroCo v2 isolation | Implemented - verify | Add file-change evidence and an automated or repeatable proof that unrelated modules remain unchanged. | Member 3 |
+| Local deployment health check | Implemented - verify | Start the complete Compose stack, apply migrations, call API and mock-biller health endpoints, and record the result. | Member 4 |
+| Rollback | Implemented - verify | Execute or demonstrate the documented rollback procedure and preserve evidence. | Member 4 |
+
+## Architecture and documentation gaps
+
+| Deliverable | Status | Required completion work | Owner |
+| --- | --- | --- | --- |
+| Three ADRs | Open - implement | Add ADRs for architecture style, module communication/eventing, and data ownership; each must compare at least two options and trade-offs. | Member 4 coordinates; all members review |
+| Five design-pattern write-ups | Submission evidence | Consolidate real code evidence for at least five patterns, including before-code, AI prompt/answer, critique, final code and repository mapping. | Feature owners; Member 4 coordinates |
+| TDD evidence for three features | Submission evidence | Identify failing-test, implementation and cleanup commits and record their hashes. | Member 4 |
+| Phase 2 prompt log | Submission evidence | Add at least five new entries and at least five rejected or corrected AI suggestions with reasons. | All members; Member 4 consolidates |
+| Shared contracts | Decision required | Synchronize wallet commission signatures, biller/service identifiers, event fields, fee categories and mock-biller configuration. | Member 4 coordinates |
+| Deployment comparison | Open - implement | Compare local deployment with two cloud options in cost, scaling and risk. | Member 4 |
+| README | Implemented - verify | Confirm the stranger-run workflow works with two commands and remove stale draft wording. | Member 4 |
+| Final report | Open - implement | Produce the maximum-15-page report covering architecture, patterns, tests, CI/CD, deployment and AI lessons. | Member 4 coordinates; all members contribute |
+| Demo video | Open - implement | Record an eight-minute demo showing successful payment, failed/refunded payment and pipeline deployment. | Member 4 coordinates; all members review |
+| Final tag | Open - implement | After all phase gates pass, create and verify the `final` tag. | Member 4 |
+
+## Validation state
+
+| Check | Current state | Next verification |
+| --- | --- | --- |
+| .NET SDK | Available and reported as `10.0.405` in the user terminal. | Continue using the pinned project tool/package versions. |
+| Docker engine | User terminal successfully ran `docker info` and `hello-world`. | Continue using Docker Desktop with the `docker-users` group enabled. |
+| Compose syntax | Standard and local-overlay configurations parse successfully. | Keep both configurations valid after future Compose changes. |
+| PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 132 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
+| CI | Workflow runs restore, format, build, migration, tests, coverage collection, scoped threshold enforcement, image build and local deployment. Local format verification passed; the current coverage report is at `TestResults/**/coverage.cobertura.xml`. | Keep the threshold check green after future code changes. |
+| Repository state | Documentation and Compose changes are present on `main`; no application source changes were made by the baseline subtasks. | Keep each future subtask isolated and reviewed. |
+
+## Decisions that must be recorded before dependent implementation
+
+1. Which wallet pays for an agent-initiated customer payment.
+2. Whether fee income is a wallet-ledger entry and which service owns it.
+3. The bill-inquiry request/result contract and how inquiry results are bound to payments.
+4. TopUpNet callback authentication and secret-rotation behavior.
+5. The durable event approach: transactional outbox, broker, or equivalent service split.
+6. At-least-once delivery and duplicate-consumer behavior.
+7. The final service-category identifiers used by fee calculation.
+
+## Definition of a complete project
+
+The project is complete only when every **Open - implement** item is closed,
+every **Implemented - verify** item has test or deployment evidence, all
+**Decision required** items are recorded, and the final report, demo, CI run and
+`final` tag contain the verified result.

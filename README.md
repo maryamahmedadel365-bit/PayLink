@@ -31,6 +31,10 @@ The stack starts PostgreSQL, the API, and the mock biller service. The API appli
 - Swagger (Development): http://localhost:8080/swagger
 - Mock billers: http://localhost:8081/health
 
+PostgreSQL data is stored in the project-owned named volume
+`paylink_paylink_postgres_data`. Keep the volume for normal restarts. Use
+`docker compose down -v` only when intentionally deleting the local database.
+
 The mock biller service is for local development and testing only. Do not expose it publicly. The configured ElectroCo signing secret is also a local-only value.
 
 Stop the stack with:
@@ -62,6 +66,19 @@ docker compose exec -T db psql -U paylink -d postgres -c "CREATE DATABASE paylin
 export ConnectionStrings__DefaultConnection="Host=localhost;Port=5433;Database=paylink_wallet_test;Username=paylink;Password=paylink_dev"
 export PAYLINK_TEST_CONNECTION="$ConnectionStrings__DefaultConnection"
 dotnet tool install --global dotnet-ef --version 10.0.15
+dotnet ef database update --project src/PayLink.Api --startup-project src/PayLink.Api
+dotnet test PayLink.sln --configuration Release
+```
+
+PowerShell equivalent:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db
+$exists = docker compose -f docker-compose.yml -f docker-compose.local.yml exec -T db psql -U paylink -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='paylink_wallet_test'"
+if ($exists.Trim() -ne '1') { docker compose -f docker-compose.yml -f docker-compose.local.yml exec -T db psql -U paylink -d postgres -c 'CREATE DATABASE paylink_wallet_test;' }
+$testConnection = 'Host=localhost;Port=5433;Database=paylink_wallet_test;Username=paylink;Password=paylink_dev'
+$env:ConnectionStrings__DefaultConnection = $testConnection
+$env:PAYLINK_TEST_CONNECTION = $testConnection
 dotnet ef database update --project src/PayLink.Api --startup-project src/PayLink.Api
 dotnet test PayLink.sln --configuration Release
 ```

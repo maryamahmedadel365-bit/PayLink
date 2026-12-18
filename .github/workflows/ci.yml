@@ -73,6 +73,10 @@ jobs:
             --collect:"XPlat Code Coverage" \
             --results-directory ./TestResults
 
+      - name: Enforce domain coverage threshold
+        shell: pwsh
+        run: ./scripts/check-domain-coverage.ps1 -ResultsPath ./TestResults -MinimumPercent 70
+
       - name: Build API container image
         run: docker build --tag paylink-api:${{ github.sha }} .
 

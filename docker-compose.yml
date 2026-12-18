@@ -23,6 +23,9 @@ services:
   db:
     image: postgres:16
 
+    volumes:
+      - paylink_postgres_data:/var/lib/postgresql/data
+
     environment:
       POSTGRES_DB: paylink
       POSTGRES_USER: paylink
@@ -43,3 +46,6 @@ services:
       ElectroCo__SigningSecret: "local-electroco-secret-change-me"
     ports:
       - "127.0.0.1:8081:8081"
+
+volumes:
+  paylink_postgres_data:
