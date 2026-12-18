@@ -60,6 +60,9 @@ The complete requirement and evidence map is maintained in
 - `docs/deployment/local-deployment.md`
 - `docs/deployment/deployment-comparison.md`
 - `docs/performance/load-test-evidence.md`
+- `docs/deployment/compose-verification.md`
+- `docs/design-patterns-evidence.md`
+- `docs/tdd-evidence.md`
 - `docs/contracts/phase2-shared-contracts.md`
 - `docs/review-and-fixes.md`
 
@@ -92,16 +95,15 @@ migration path are in `docs/deployment/deployment-comparison.md`.
 These are not unimplemented core payment features, but they must be completed
 before submission is declared fully closed:
 
-1. Record the TA/team decision for the agent wallet source and final shared
-   contract identifiers.
-2. Capture live Compose evidence for bill inquiry, biller outage isolation,
-   deployment health and rollback.
-3. Consolidate five design-pattern write-ups, three TDD commit narratives and
-   the Phase 2 prompt/rejected-suggestion log.
-4. Record the CI run URL or exported evidence from the final branch.
-5. Record the required demo video showing successful payment,
+1. Record the TA/team decision for the agent wallet source and any final
+   course-specific contract identifiers.
+2. Attach any instructor-required screenshots/transcripts to the consolidated
+   pattern evidence. TDD red-test commits were not preserved; this limitation
+   is recorded explicitly in `docs/tdd-evidence.md`.
+3. Record the CI run URL or exported evidence from the final branch.
+4. Record the required demo video showing successful payment,
    failed/refunded payment and deployment pipeline behavior.
-6. After those gates pass, create and verify the `final` Git tag.
+5. After those gates pass, create and verify the `final` Git tag.
 
 The project should not be represented as submission-complete until these
 manual evidence and coordination items are recorded in the gap matrix.

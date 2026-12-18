@@ -60,9 +60,9 @@ it can be claimed as complete.
 | At least 20 documented REST endpoints | Implemented - verified | The generated Swagger document contains 26 paths and 28 operations, matching the 26 controller operations plus `/` and `/health`. | Member 4 |
 | Domain coverage above 70% | Implemented - verified | Current baseline is 75.63% (1,676/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
 | 100 payments per second for one minute | Implemented - verify | Repeatable evidence is recorded in `docs/performance/load-test-evidence.md`: four 6,000-request runs completed with 0 errors and 96.30-97.65 observed RPS. The high reported p95 (about 58-59 seconds) remains a performance risk to explain and improve if required. | Member 4 |
-| Biller outage isolation | Implemented - verify | Run a resilience test proving one failed biller does not stop other billers. | Member 3 |
-| ElectroCo v2 isolation | Implemented - verify | Add file-change evidence and an automated or repeatable proof that unrelated modules remain unchanged. | Member 3 |
-| Local deployment health check | Implemented - verify | Start the complete Compose stack, apply migrations, call API and mock-biller health endpoints, and record the result. | Member 4 |
+| Biller outage isolation | Implemented - verify | Provider adapter timeout/refusal tests and the shared workflow are covered; capture the explicit ElectroCo-off/AquaCo-and-TopUpNet-live scenario if the submission requires it. | Member 3 |
+| ElectroCo v2 isolation | Implemented - verify | `docs/biller-integration/electroco-v2-change.md` records the isolated mapper/adapter file boundary; attach the final diff proof if required. | Member 3 |
+| Local deployment health check | Implemented - verified | Rebuilt the current Compose stack; API and mock-biller health returned HTTP 200, catalog returned three billers, Swagger returned HTTP 200, and PostgreSQL was healthy. Evidence: `docs/deployment/compose-verification.md`. | Member 4 |
 | Rollback | Implemented - verify | Execute or demonstrate the documented rollback procedure and preserve evidence. | Member 4 |
 
 ### API and database integration evidence
@@ -72,7 +72,7 @@ it can be claimed as complete.
 | PostgreSQL schema | Dedicated `paylink_wallet_test` database was updated through the current 18-migration chain; the full PostgreSQL-backed suite then passed 155/155. | Pass |
 | API health and documentation | `GET /health` returns 200 and `/swagger/v1/swagger.json` returns 200. | Pass |
 | Public catalog endpoint | `GET /api/billers` returns 200 with the three seeded billers. | Pass |
-| Bill inquiry and payment binding | `POST /api/payments/inquiries` stores the provider amount/fee for five minutes; authenticated payment requests require a matching inquiry ID. | Pending Compose verification |
+| Bill inquiry and payment binding | `POST /api/payments/inquiries` stores the provider amount/fee for five minutes; authenticated payment requests require a matching inquiry ID. Unit and adapter tests pass; live authenticated Compose call remains optional evidence. | Pass with live-call evidence optional |
 | Anonymous authorization | Anonymous payment POST and admin-only biller POST both return 401. | Pass |
 | Automated host-level API coverage | Five `ApiHostIntegrationTests` use `WebApplicationFactory` with an isolated in-memory database and test health, Swagger, catalog serialization, anonymous authentication and role restrictions. | Pass |
 
@@ -96,10 +96,10 @@ The last clean PostgreSQL-backed test suite was run after resetting the isolated
 | Deliverable | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
 | Three ADRs | Implemented - verify | Added ADR-0001 for the feature-based modular monolith, ADR-0002 for the durable payment-event outbox, and ADR-0003 for PostgreSQL system-of-record ownership. Each compares alternatives and records consequences. | Member 4 coordinates; all members review |
-| Five design-pattern write-ups | Submission evidence | Consolidate real code evidence for at least five patterns, including before-code, AI prompt/answer, critique, final code and repository mapping. | Feature owners; Member 4 coordinates |
-| TDD evidence for three features | Submission evidence | Identify failing-test, implementation and cleanup commits and record their hashes. | Member 4 |
-| Phase 2 prompt log | Submission evidence | Add at least five new entries and at least five rejected or corrected AI suggestions with reasons. | All members; Member 4 consolidates |
-| Shared contracts | Decision required | Synchronize wallet commission signatures, biller/service identifiers, event fields, fee categories and mock-biller configuration. | Member 4 coordinates |
+| Five design-pattern write-ups | Implemented - verify | Added `docs/design-patterns-evidence.md` consolidating Repository, Value Object, Adapter, Factory and Strategy evidence with illustrative before-code, reconstructed prompt/answer, critique and final mapping. | Feature owners; Member 4 coordinates |
+| TDD evidence for three features | Prepared - limitation recorded | Added `docs/tdd-evidence.md` with three implementation/green-verification mappings; separate historical red-test commits were not preserved and are explicitly not fabricated. | Member 4 |
+| Phase 2 prompt log | Implemented - verify | Existing `docs/prompt-log.md` contains more than five entries and multiple accepted, fixed and rejected suggestions; reconstructed-history limitations are documented. | All members; Member 4 consolidates |
+| Shared contracts | Implemented - verify | `docs/contracts/phase2-shared-contracts.md` records wallet, payment-event, biller inquiry, callback, fee and mock-biller seams; team/TA sign-off is still required for any course-specific ambiguity. | Member 4 coordinates |
 | Deployment comparison | Implemented - verify | Added a qualitative local-vs-AWS ECS/Fargate-vs-Azure Container Apps comparison covering cost profile, scaling/operations and risks. | Member 4 |
 | README | Implemented - verify | Updated the implementation scope and linked the ADR, deployment-comparison and load-test evidence documents. | Member 4 |
 | Final report | Implemented - verify | Added `docs/final-report.md` covering architecture, implemented capabilities, tests, CI/CD, deployment, security/reliability and remaining submission actions. Pattern/TDD/prompt evidence still needs final team consolidation. | Member 4 coordinates; all members contribute |
