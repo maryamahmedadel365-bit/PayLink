@@ -55,11 +55,11 @@ it can be claimed as complete.
 
 | Requirement | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
-| Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The clean PostgreSQL-backed suite currently passes 139/139 tests. | Relevant feature owner; Member 4 coordinates |
-| API and database integration coverage | Implemented - verified | Twelve EF migrations and five `ApiHostIntegrationTests` cover health, Swagger, catalog serialization, anonymous authentication and role restrictions; the clean suite passes 139/139. | Member 2 with Member 1 |
+| Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The last clean PostgreSQL-backed suite before the outbox migration passed 151/151 tests; rerun after the current migration. | Relevant feature owner; Member 4 coordinates |
+| API and database integration coverage | Implemented - verified | Five `ApiHostIntegrationTests` cover health, Swagger, catalog serialization, anonymous authentication and role restrictions; the current migration chain contains 18 migrations and requires a final PostgreSQL rerun. | Member 2 with Member 1 |
 | At least 20 documented REST endpoints | Implemented - verified | The generated Swagger document contains 26 paths and 28 operations, matching the 26 controller operations plus `/` and `/health`. | Member 4 |
 | Domain coverage above 70% | Implemented - verified | Current baseline is 75.63% (1,676/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
-| 100 payments per second for one minute | Open - implement | Add a repeatable load test and record throughput, error rate and p95 latency. | Member 4 |
+| 100 payments per second for one minute | Implemented - verify | Repeatable evidence is recorded in `docs/performance/load-test-evidence.md`: four 6,000-request runs completed with 0 errors and 96.30-97.65 observed RPS. The high reported p95 (about 58-59 seconds) remains a performance risk to explain and improve if required. | Member 4 |
 | Biller outage isolation | Implemented - verify | Run a resilience test proving one failed biller does not stop other billers. | Member 3 |
 | ElectroCo v2 isolation | Implemented - verify | Add file-change evidence and an automated or repeatable proof that unrelated modules remain unchanged. | Member 3 |
 | Local deployment health check | Implemented - verify | Start the complete Compose stack, apply migrations, call API and mock-biller health endpoints, and record the result. | Member 4 |
@@ -69,7 +69,7 @@ it can be claimed as complete.
 
 | Check | Evidence | Result |
 | --- | --- | --- |
-| PostgreSQL schema | Dedicated `paylink_wallet_test` database has all 12 EF migrations applied; the complete suite passes 134/134 after migration. | Pass |
+| PostgreSQL schema | Dedicated `paylink_wallet_test` database must be updated through the current 18-migration chain; the last clean suite before the outbox migration passed 151/151. | Pending rerun |
 | API health and documentation | `GET /health` returns 200 and `/swagger/v1/swagger.json` returns 200. | Pass |
 | Public catalog endpoint | `GET /api/billers` returns 200 with the three seeded billers. | Pass |
 | Bill inquiry and payment binding | `POST /api/payments/inquiries` stores the provider amount/fee for five minutes; authenticated payment requests require a matching inquiry ID. | Pending Compose verification |
@@ -78,7 +78,7 @@ it can be claimed as complete.
 
 ### Mandatory hard-case evidence
 
-The full PostgreSQL-backed test suite was run after resetting the isolated test database: **139 passed, 0 failed, 0 skipped**. The evidence map below records the direct automated evidence for every case.
+The last clean PostgreSQL-backed test suite was run after resetting the isolated test database: **151 passed, 0 failed, 0 skipped**, before the durable payment-event outbox migration. The evidence map below records the direct automated evidence for every case; rerun the full suite after applying the current migration.
 
 | Required hard case | Evidence | Result | Owner |
 | --- | --- | --- | --- |
@@ -100,8 +100,8 @@ The full PostgreSQL-backed test suite was run after resetting the isolated test 
 | TDD evidence for three features | Submission evidence | Identify failing-test, implementation and cleanup commits and record their hashes. | Member 4 |
 | Phase 2 prompt log | Submission evidence | Add at least five new entries and at least five rejected or corrected AI suggestions with reasons. | All members; Member 4 consolidates |
 | Shared contracts | Decision required | Synchronize wallet commission signatures, biller/service identifiers, event fields, fee categories and mock-biller configuration. | Member 4 coordinates |
-| Deployment comparison | Open - implement | Compare local deployment with two cloud options in cost, scaling and risk. | Member 4 |
-| README | Implemented - verify | Confirm the stranger-run workflow works with two commands and remove stale draft wording. | Member 4 |
+| Deployment comparison | Implemented - verify | Added a qualitative local-vs-AWS ECS/Fargate-vs-Azure Container Apps comparison covering cost profile, scaling/operations and risks. | Member 4 |
+| README | Implemented - verify | Updated the implementation scope and linked the ADR, deployment-comparison and load-test evidence documents. | Member 4 |
 | Final report | Open - implement | Produce the maximum-15-page report covering architecture, patterns, tests, CI/CD, deployment and AI lessons. | Member 4 coordinates; all members contribute |
 | Demo video | Open - implement | Record an eight-minute demo showing successful payment, failed/refunded payment and pipeline deployment. | Member 4 coordinates; all members review |
 | Final tag | Open - implement | After all phase gates pass, create and verify the `final` tag. | Member 4 |
@@ -113,7 +113,7 @@ The full PostgreSQL-backed test suite was run after resetting the isolated test 
 | .NET SDK | Available and reported as `10.0.405` in the user terminal. | Continue using the pinned project tool/package versions. |
 | Docker engine | User terminal successfully ran `docker info` and `hello-world`. | Continue using Docker Desktop with the `docker-users` group enabled. |
 | Compose syntax | Standard and local-overlay configurations parse successfully. | Keep both configurations valid after future Compose changes. |
-| PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 139 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
+| PostgreSQL integration tests | Last verified before the outbox migration: dedicated `paylink_wallet_test` database migrated successfully; 151 tests passed and 0 failed. | Apply the current 18-migration chain and rerun the full suite. |
 | CI | Workflow runs restore, format, build, migration, tests, coverage collection, scoped threshold enforcement, image build and local deployment. Local format verification passed; the current coverage report is at `TestResults/**/coverage.cobertura.xml`. | Keep the threshold check green after future code changes. |
 | Repository state | Documentation and the verified API catalog fixes are present on `ci-coverage-baseline`; no unrelated changes are visible. | Keep each future subtask isolated and reviewed. |
 

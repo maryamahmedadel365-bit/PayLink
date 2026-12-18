@@ -115,10 +115,18 @@ PayLink/
 - `docs/contracts/phase2-shared-contracts.md` — shared module contracts.
 - `docs/review-and-fixes.md` — review findings, applied fixes and outstanding gaps.
 - `docs/deployment/local-deployment.md` — local deployment and rollback notes.
+- `docs/deployment/deployment-comparison.md` — local, AWS and Azure deployment trade-offs.
+- `docs/performance/load-test-evidence.md` — repeatable load-test command and recorded results.
+- `docs/adr/` — accepted architecture decision records.
 
 ## Current implementation scope
 
-The repository contains substantial Phase 2 functionality, including accounts and wallets, payment orchestration, biller adapters, fee/commission handling, fraud rules, notifications and reconciliation. Some requirements remain incomplete; see `docs/review-and-fixes.md` before presenting the project as fully compliant.
+The repository contains the Phase 2 implementation for accounts and wallets,
+payment orchestration, biller adapters, bill inquiry, fee/commission handling,
+fraud rules, durable dispatch and payment events, notifications, refunds,
+reporting and reconciliation. Remaining verification and manual submission
+items are tracked in `docs/phase2-gap-matrix.md`; review that matrix before
+presenting the project as fully compliant.
 
 ## CI
 
