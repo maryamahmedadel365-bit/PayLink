@@ -290,6 +290,9 @@ public sealed class CommissionServiceTests
 
     private sealed class RecordingWalletService : IWalletService
     {
+        public Task CreditRefundAsync(Guid walletId, decimal amount, Guid refundRequestId,
+            Guid paymentId, Guid actorId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
         public Guid? AgentWalletId { get; private set; }
         public decimal Amount { get; private set; }
         public Guid PaymentId { get; private set; }

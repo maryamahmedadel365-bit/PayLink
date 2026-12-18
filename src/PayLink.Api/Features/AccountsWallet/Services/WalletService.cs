@@ -654,4 +654,33 @@ public class WalletService : IWalletService
         await transaction.CommitAsync(cancellationToken);
         return CommissionCreditOutcome.Credited;
     }
+
+    public async Task CreditRefundAsync(Guid walletId, decimal amount, Guid refundRequestId,
+        Guid paymentId, Guid actorId, CancellationToken cancellationToken = default)
+    {
+        ValidateAmount(amount);
+        await using var transaction = await _db.Database.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted, cancellationToken);
+        await _wallets.LockWalletAsync(walletId);
+        await EnsureActorExistsAsync(actorId);
+        var duplicate = await _db.LedgerEntries.AnyAsync(x => x.ReferenceId == refundRequestId &&
+            x.Type == LedgerEntryType.Refund && x.Bucket == BalanceBucket.Available, cancellationToken);
+        if (!duplicate)
+        {
+            _wallets.AddLedgerEntry(new LedgerEntry
+            {
+                WalletId = walletId, PaymentId = paymentId, ReferenceId = refundRequestId,
+                Type = LedgerEntryType.Refund, Bucket = BalanceBucket.Available,
+                Amount = amount, Reason = "Approved completed-payment refund"
+            });
+            _wallets.AddAuditLog(new AuditLog
+            {
+                ActorId = actorId, Action = "RefundCredit", EntityType = "RefundRequest",
+                EntityId = refundRequestId, Reason = "Support approved completed-payment refund",
+                Details = $"Payment: {paymentId}; Amount: {amount:F2} EGP"
+            });
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
 }

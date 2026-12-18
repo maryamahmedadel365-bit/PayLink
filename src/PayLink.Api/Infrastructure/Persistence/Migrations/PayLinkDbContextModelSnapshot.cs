@@ -96,7 +96,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedAt");
 
-                    b.ToTable("AuditLogs", (string)null);
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Hold", b =>
@@ -128,7 +128,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WalletId");
 
-                    b.ToTable("Holds", (string)null);
+                    b.ToTable("Holds");
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.LedgerEntry", b =>
@@ -168,7 +168,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("WalletId", "ReferenceId", "Type", "Bucket")
                         .IsUnique();
 
-                    b.ToTable("LedgerEntries", (string)null);
+                    b.ToTable("LedgerEntries");
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.TopUp", b =>
@@ -194,7 +194,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WalletId");
 
-                    b.ToTable("TopUps", (string)null);
+                    b.ToTable("TopUps");
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Wallet", b =>
@@ -699,6 +699,49 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("PaymentDispatches", (string)null);
                 });
 
+            modelBuilder.Entity("PayLink.Api.Features.Payments.Models.PaymentRefundRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("PaymentId");
+
+                    b.ToTable("PaymentRefundRequests", (string)null);
+                });
+
             modelBuilder.Entity("PayLink.Api.Features.Payments.Models.PaymentTransition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -900,7 +943,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("SettlementFiles", (string)null);
+                    b.ToTable("SettlementFiles");
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.Reconciliation.Models.SettlementRecordRow", b =>
@@ -941,7 +984,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SettlementFileId");
 
-                    b.ToTable("SettlementRecordRows", (string)null);
+                    b.ToTable("SettlementRecordRows");
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Agent", b =>
@@ -1118,6 +1161,21 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PayLink.Api.Features.Payments.Models.PaymentDispatch", b =>
                 {
+                    b.HasOne("PayLink.Api.Features.Payments.Models.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PayLink.Api.Features.Payments.Models.PaymentRefundRequest", b =>
+                {
+                    b.HasOne("PayLink.Api.Features.AccountsWallet.Models.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PayLink.Api.Features.Payments.Models.Payment", null)
                         .WithMany()
                         .HasForeignKey("PaymentId")

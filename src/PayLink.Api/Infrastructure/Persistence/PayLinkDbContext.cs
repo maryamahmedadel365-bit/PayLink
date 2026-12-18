@@ -48,6 +48,7 @@ public class PayLinkDbContext : DbContext
     public DbSet<PaymentTransition> PaymentTransitions => Set<PaymentTransition>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<PaymentRefundRequest> PaymentRefundRequests => Set<PaymentRefundRequest>();
     public DbSet<UnknownPaymentRetry> UnknownPaymentRetries
         => Set<UnknownPaymentRetry>();
     public DbSet<PaymentDispatch> PaymentDispatches => Set<PaymentDispatch>();
@@ -210,6 +211,15 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Refund>().Property(r => r.Amount).HasPrecision(18, 2);
         modelBuilder.Entity<Refund>().HasOne<Payment>().WithMany()
             .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<PaymentRefundRequest>().ToTable("PaymentRefundRequests");
+        modelBuilder.Entity<PaymentRefundRequest>().Property(r => r.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<PaymentRefundRequest>().Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+        modelBuilder.Entity<PaymentRefundRequest>().HasIndex(r => r.PaymentId);
+        modelBuilder.Entity<PaymentRefundRequest>().HasOne<Payment>().WithMany()
+            .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PaymentRefundRequest>().HasOne<Customer>().WithMany()
+            .HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<UnknownPaymentRetry>().ToTable("UnknownPaymentRetries");
         modelBuilder.Entity<UnknownPaymentRetry>().HasIndex(r => r.PaymentId).IsUnique();

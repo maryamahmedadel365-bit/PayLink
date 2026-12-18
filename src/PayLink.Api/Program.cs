@@ -124,6 +124,7 @@ builder.Services.Configure<PaymentRetryOptions>(builder.Configuration.GetSection
 builder.Services.Configure<PaymentDispatchOptions>(
     builder.Configuration.GetSection(PaymentDispatchOptions.SectionName));
 builder.Services.AddScoped<RefundService>();
+builder.Services.AddScoped<PaymentRefundRequestService>();
 builder.Services.AddScoped<PaymentOrchestrator>();
 builder.Services.AddScoped<BillInquiryService>();
 builder.Services.AddScoped<ReconciliationService>();

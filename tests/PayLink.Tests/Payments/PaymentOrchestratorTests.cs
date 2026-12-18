@@ -364,6 +364,9 @@ public class PaymentOrchestratorTests
         { ReserveCalls++; return Task.FromResult(true); }
         public Task CaptureAsync(Guid paymentId, Guid actorId) { CaptureCalls++; return Task.CompletedTask; }
         public Task ReleaseAsync(Guid paymentId, Guid actorId) { ReleaseCalls++; return Task.CompletedTask; }
+        public Task CreditRefundAsync(Guid walletId, decimal amount, Guid refundRequestId,
+            Guid paymentId, Guid actorId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
         public Task<CommissionCreditOutcome> CreditCommissionAsync(
     Guid agentWalletId,
     Guid agentId,
