@@ -211,11 +211,13 @@ public sealed class PaymentOrchestrator
                 {
                     payment.TransitionTo(PaymentStatus.FundsHeld);
                     AddTransition(payment, PaymentStatus.Initiated, PaymentStatus.FundsHeld, "FundsReserved");
-                    await _db.SaveChangesAsync(cancellationToken);
                 }
 
                 payment.TransitionTo(PaymentStatus.SentToBiller);
                 AddTransition(payment, PaymentStatus.FundsHeld, PaymentStatus.SentToBiller, "BillerRequestSent");
+                // Persist both payment transitions together after the wallet hold is committed.
+                // If this save is interrupted, the existing hold and Initiated payment are
+                // safely resumed by the idempotent retry path.
                 await _db.SaveChangesAsync(cancellationToken);
 
                 var result = await CallBillerAsync(adapter, payment, cancellationToken);

@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      PayLink__Fraud__BasicDailyLimitEgp: "1000000000"
+      PayLink__Fraud__VerifiedDailyLimitEgp: "1000000000"
+      PayLink__Fraud__VelocityMaximumPayments: "1000000"
