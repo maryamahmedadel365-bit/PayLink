@@ -69,7 +69,7 @@ it can be claimed as complete.
 
 | Check | Evidence | Result |
 | --- | --- | --- |
-| PostgreSQL schema | Dedicated `paylink_wallet_test` database must be updated through the current 18-migration chain; the last clean suite before the outbox migration passed 151/151. | Pending rerun |
+| PostgreSQL schema | Dedicated `paylink_wallet_test` database was updated through the current 18-migration chain; the full PostgreSQL-backed suite then passed 155/155. | Pass |
 | API health and documentation | `GET /health` returns 200 and `/swagger/v1/swagger.json` returns 200. | Pass |
 | Public catalog endpoint | `GET /api/billers` returns 200 with the three seeded billers. | Pass |
 | Bill inquiry and payment binding | `POST /api/payments/inquiries` stores the provider amount/fee for five minutes; authenticated payment requests require a matching inquiry ID. | Pending Compose verification |
@@ -102,7 +102,7 @@ The last clean PostgreSQL-backed test suite was run after resetting the isolated
 | Shared contracts | Decision required | Synchronize wallet commission signatures, biller/service identifiers, event fields, fee categories and mock-biller configuration. | Member 4 coordinates |
 | Deployment comparison | Implemented - verify | Added a qualitative local-vs-AWS ECS/Fargate-vs-Azure Container Apps comparison covering cost profile, scaling/operations and risks. | Member 4 |
 | README | Implemented - verify | Updated the implementation scope and linked the ADR, deployment-comparison and load-test evidence documents. | Member 4 |
-| Final report | Open - implement | Produce the maximum-15-page report covering architecture, patterns, tests, CI/CD, deployment and AI lessons. | Member 4 coordinates; all members contribute |
+| Final report | Implemented - verify | Added `docs/final-report.md` covering architecture, implemented capabilities, tests, CI/CD, deployment, security/reliability and remaining submission actions. Pattern/TDD/prompt evidence still needs final team consolidation. | Member 4 coordinates; all members contribute |
 | Demo video | Open - implement | Record an eight-minute demo showing successful payment, failed/refunded payment and pipeline deployment. | Member 4 coordinates; all members review |
 | Final tag | Open - implement | After all phase gates pass, create and verify the `final` tag. | Member 4 |
 
@@ -113,7 +113,7 @@ The last clean PostgreSQL-backed test suite was run after resetting the isolated
 | .NET SDK | Available and reported as `10.0.405` in the user terminal. | Continue using the pinned project tool/package versions. |
 | Docker engine | User terminal successfully ran `docker info` and `hello-world`. | Continue using Docker Desktop with the `docker-users` group enabled. |
 | Compose syntax | Standard and local-overlay configurations parse successfully. | Keep both configurations valid after future Compose changes. |
-| PostgreSQL integration tests | Last verified before the outbox migration: dedicated `paylink_wallet_test` database migrated successfully; 151 tests passed and 0 failed. | Apply the current 18-migration chain and rerun the full suite. |
+| PostgreSQL integration tests | Dedicated `paylink_wallet_test` database migrated successfully through all 18 migrations; 155 tests passed and 0 failed after the final outbox and reporting changes. | Preserve the isolated database guard for future changes. |
 | CI | Workflow runs restore, format, build, migration, tests, coverage collection, scoped threshold enforcement, image build and local deployment. Local format verification passed; the current coverage report is at `TestResults/**/coverage.cobertura.xml`. | Keep the threshold check green after future code changes. |
 | Repository state | Documentation and the verified API catalog fixes are present on `ci-coverage-baseline`; no unrelated changes are visible. | Keep each future subtask isolated and reviewed. |
 

@@ -72,15 +72,13 @@ still required before production deployment.
 
 ## Verified baseline
 
-The following baseline has been verified in the project workspace; rerun the
-database and suite checks after applying any migration added after this note:
+The following baseline has been verified in the project workspace:
 
 - Standard and local-overlay Compose files parse successfully.
 - The API and mock-biller health endpoints return HTTP 200.
 - The generated Swagger document contains 26 paths and 28 operations; all 26
   controller routes plus `/` and `/health` are documented.
 - The repository contains 18 EF Core migrations, including the durable payment
-  event outbox migration. The latest clean PostgreSQL suite recorded before the
-  outbox migration passed 151 tests with 0 failures; the final suite must be
-  rerun after applying the current migration chain.
+  event outbox migration. The dedicated PostgreSQL test database was updated
+  through the chain and the full suite passed 155 tests with 0 failures.
 - Domain coverage is 75.63% (1,676/2,216 unique lines), above the enforced 70% minimum.

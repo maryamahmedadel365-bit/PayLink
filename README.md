@@ -118,6 +118,7 @@ PayLink/
 - `docs/deployment/deployment-comparison.md` — local, AWS and Azure deployment trade-offs.
 - `docs/performance/load-test-evidence.md` — repeatable load-test command and recorded results.
 - `docs/adr/` — accepted architecture decision records.
+- `docs/final-report.md` — implementation, verification and submission handoff.
 
 ## Current implementation scope
 
