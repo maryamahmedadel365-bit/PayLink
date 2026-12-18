@@ -34,6 +34,8 @@ using PayLink.Api.Integrations.Billers.AquaCo;
 using PayLink.Api.Integrations.Billers.TopUpNet;
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddMemoryCache();
+
 // 1. Database Configuration
 
 builder.Services.AddDbContext<PayLinkDbContext>(options =>
@@ -118,6 +120,8 @@ builder.Services.AddScoped<IFraudRule, DailyLimitRule>();
 builder.Services.AddScoped<IFraudRule, VelocityRule>();
 builder.Services.AddScoped<FraudCheckService>();
 builder.Services.Configure<PaymentRetryOptions>(builder.Configuration.GetSection("PayLink:Payments"));
+builder.Services.Configure<PaymentDispatchOptions>(
+    builder.Configuration.GetSection(PaymentDispatchOptions.SectionName));
 builder.Services.AddScoped<RefundService>();
 builder.Services.AddScoped<PaymentOrchestrator>();
 builder.Services.AddScoped<ReconciliationService>();
@@ -199,11 +203,13 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode =
         StatusCodes.Status429TooManyRequests;
+    var loginPermitLimit = builder.Configuration.GetValue(
+        "PayLink:RateLimiting:LoginPermitLimit", 10);
 
     options.AddFixedWindowLimiter(
         "local-login", limiter =>
     {
-        limiter.PermitLimit = 10;
+        limiter.PermitLimit = loginPermitLimit;
         limiter.Window = TimeSpan.FromMinutes(1);
         limiter.QueueLimit = 0;
         limiter.AutoReplenishment = true;

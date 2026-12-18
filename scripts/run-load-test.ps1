@@ -7,6 +7,8 @@ param(
     [int]$DurationSeconds = 60,
     [ValidateRange(5, 10000)]
     [decimal]$Amount = 5,
+    [ValidateRange(1, 1000)]
+    [int]$CustomerCount = 8,
     [string]$OutputPath = ".\artifacts\load-test-results\load-test-result.json",
     [switch]$FailOnTargetMiss
 )
@@ -39,32 +41,51 @@ function Invoke-ApiJson {
         $parameters.ContentType = "application/json"
         $parameters.Body = $json
     }
-    return Invoke-RestMethod @parameters
+    for ($attempt = 0; $attempt -lt 6; $attempt++) {
+        try {
+            return Invoke-RestMethod @parameters
+        }
+        catch {
+            $statusCode = 0
+            if ($null -ne $_.Exception.Response) {
+                try { $statusCode = [int]$_.Exception.Response.StatusCode } catch { $statusCode = 0 }
+            }
+            if ($statusCode -ne 429 -or $attempt -eq 5) { throw }
+            Start-Sleep -Seconds ([math]::Min(10, [math]::Pow(2, $attempt)))
+        }
+    }
+    throw "The API request did not complete after retrying rate-limit responses."
 }
 
 $runId = [Guid]::NewGuid().ToString("N")
-$email = "load-$runId@example.com"
-$phone = "01" + (Get-Random -Minimum 100000000 -Maximum 999999999).ToString()
-$password = "LoadTest!$runId"
-
-$account = Invoke-ApiJson -Method Post -Uri "$api/api/accounts/register" -Body @{
-    name = "PayLink Load Test"
-    email = $email
-    phone = $phone
-    password = $password
+$accounts = [System.Collections.Generic.List[object]]::new()
+for ($customerNumber = 1; $customerNumber -le $CustomerCount; $customerNumber++) {
+    $customerRunId = "$runId-$customerNumber"
+    $email = "load-$customerRunId@example.com"
+    $phone = "01" + (Get-Random -Minimum 100000000 -Maximum 999999999).ToString()
+    $password = "LoadTest!$runId"
+    $account = Invoke-ApiJson -Method Post -Uri "$api/api/accounts/register" -Body @{
+        name = "PayLink Load Test $customerNumber"
+        email = $email
+        phone = $phone
+        password = $password
+    }
+    $login = Invoke-ApiJson -Method Post -Uri "$api/api/auth/login" -Body @{
+        email = $email
+        password = $password
+    }
+    $tokenProperty = @("access_token", "accessToken") |
+        Where-Object { $login.PSObject.Properties.Name -contains $_ } |
+        Select-Object -First 1
+    $token = if ($null -eq $tokenProperty) { "" } else { [string]$login.$tokenProperty }
+    if ([string]::IsNullOrWhiteSpace($token)) { throw "Login did not return an access token." }
+    $accounts.Add([pscustomobject]@{
+        Id = $account.id
+        WalletId = $account.walletId
+        Token = $token
+    })
 }
 
-$login = Invoke-ApiJson -Method Post -Uri "$api/api/auth/login" -Body @{
-    email = $email
-    password = $password
-}
-$tokenProperty = @("access_token", "accessToken") |
-    Where-Object { $login.PSObject.Properties.Name -contains $_ } |
-    Select-Object -First 1
-$token = if ($null -eq $tokenProperty) { "" } else { [string]$login.$tokenProperty }
-if ([string]::IsNullOrWhiteSpace($token)) { throw "Login did not return an access token." }
-
-$headers = @{ Authorization = "Bearer $token" }
 $catalogResponse = Invoke-ApiJson -Method Get -Uri "$api/api/billers"
 $catalog = [System.Collections.Generic.List[object]]::new()
 foreach ($catalogItem in @($catalogResponse)) {
@@ -75,12 +96,17 @@ if ($null -eq $electroCo) { throw "ELECTROCO is missing from the biller catalog.
 $service = @($electroCo.services) | Select-Object -First 1
 if ($null -eq $service) { throw "ELECTROCO has no configured service." }
 
-$reserve = [math]::Max([decimal]1000000, $Amount * $TargetRps * $DurationSeconds * 2)
-Invoke-ApiJson -Method Post -Uri "$api/api/wallets/$($account.walletId)/topup" -Headers $headers -Body @{
-    amount = $reserve
-    source = "Card"
-    referenceId = [Guid]::NewGuid()
-} | Out-Null
+$reservePerAccount = [math]::Max(
+    [decimal]1000000,
+    ($Amount * $TargetRps * $DurationSeconds * 2) / $CustomerCount)
+foreach ($loadAccount in $accounts) {
+    Invoke-ApiJson -Method Post -Uri "$api/api/wallets/$($loadAccount.WalletId)/topup" `
+        -Headers @{ Authorization = "Bearer $($loadAccount.Token)" } -Body @{
+            amount = $reservePerAccount
+            source = "Card"
+            referenceId = [Guid]::NewGuid()
+        } | Out-Null
+}
 
 $results = [System.Collections.Generic.List[object]]::new()
 $pending = [System.Collections.Generic.List[object]]::new()
@@ -90,16 +116,15 @@ if ($httpHandler.PSObject.Properties.Name -contains "MaxConnectionsPerServer") {
 }
 $httpClient = [System.Net.Http.HttpClient]::new($httpHandler)
 $httpClient.Timeout = [TimeSpan]::FromSeconds(30)
-$httpClient.DefaultRequestHeaders.Authorization =
-    [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $token)
 $runStarted = [DateTimeOffset]::UtcNow
 
 for ($second = 0; $second -lt $DurationSeconds; $second++) {
     $batchStarted = [DateTimeOffset]::UtcNow
     foreach ($requestNumber in 1..$TargetRps) {
+        $loadAccount = $accounts[(($second * $TargetRps + $requestNumber - 1) % $accounts.Count)]
         $requestStarted = [DateTimeOffset]::UtcNow
         $payload = @{
-            customerId = $account.id
+            customerId = $loadAccount.Id
             agentId = $null
             serviceId = $service.id
             billerCode = "ELECTROCO"
@@ -111,10 +136,15 @@ for ($second = 0; $second -lt $DurationSeconds; $second++) {
             $payload,
             [System.Text.Encoding]::UTF8,
             "application/json")
+        $request = [System.Net.Http.HttpRequestMessage]::new(
+            [System.Net.Http.HttpMethod]::Post, "$api/api/payments")
+        $request.Headers.Authorization =
+            [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $loadAccount.Token)
+        $request.Content = $content
         $pending.Add([pscustomobject]@{
-            Task = $httpClient.PostAsync("$api/api/payments", $content)
+            Task = $httpClient.SendAsync($request)
             StartedUtc = $requestStarted
-            Content = $content
+            Request = $request
         })
     }
 
@@ -143,7 +173,7 @@ while ($pending.Count -gt 0 -and [DateTimeOffset]::UtcNow -lt $drainDeadline) {
                 Error = $_.Exception.Message
             })
         }
-        $item.Content.Dispose()
+        $item.Request.Dispose()
         $pending.RemoveAt($index)
     }
     if ($pending.Count -gt 0) { Start-Sleep -Milliseconds 25 }
@@ -157,7 +187,7 @@ if ($pending.Count -gt 0) {
             LatencyMs = [math]::Round(([DateTimeOffset]::UtcNow - $item.StartedUtc).TotalMilliseconds, 2)
             Error = "Request did not complete within the 30-second drain timeout."
         })
-        $item.Content.Dispose()
+        $item.Request.Dispose()
     }
     $pending.Clear()
 }
@@ -179,6 +209,7 @@ $report = [ordered]@{
     baseUrl = $api
     targetRequestsPerSecond = $TargetRps
     durationSeconds = $DurationSeconds
+    customerCount = $CustomerCount
     totalRequests = $total
     successfulRequests = $successful
     failedRequests = $failed

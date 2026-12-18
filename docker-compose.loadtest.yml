@@ -4,3 +4,7 @@ services:
       PayLink__Fraud__BasicDailyLimitEgp: "1000000000"
       PayLink__Fraud__VerifiedDailyLimitEgp: "1000000000"
       PayLink__Fraud__VelocityMaximumPayments: "1000000"
+      PayLink__RateLimiting__LoginPermitLimit: "1000"
+      PayLink__Payments__Dispatch__BatchSize: "16"
+      PayLink__Payments__Dispatch__MaxConcurrency: "8"
+      PayLink__Payments__Dispatch__PollIntervalMilliseconds: "100"

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using PayLink.Api.Features.Payments.Enums;
 using PayLink.Api.Features.Payments.Models;
 using PayLink.Api.Infrastructure.Persistence;
@@ -7,20 +8,25 @@ namespace PayLink.Api.Features.Payments.Services;
 
 public sealed class PaymentDispatchWorker : BackgroundService
 {
-    private const int BatchSize = 64;
-    private const int MaxConcurrency = 64;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PaymentDispatchWorker> _logger;
+    private readonly PaymentDispatchOptions _options;
 
-    public PaymentDispatchWorker(IServiceScopeFactory scopeFactory, ILogger<PaymentDispatchWorker> logger)
+    public PaymentDispatchWorker(
+        IServiceScopeFactory scopeFactory,
+        IOptions<PaymentDispatchOptions> options,
+        ILogger<PaymentDispatchWorker> logger)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _options = options.Value;
+        _options.Validate();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromMilliseconds(_options.PollIntervalMilliseconds));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try
@@ -46,7 +52,7 @@ public sealed class PaymentDispatchWorker : BackgroundService
             .Where(dispatch => dispatch.Status == PaymentDispatchStatus.Pending &&
                 dispatch.NextAttemptAtUtc <= DateTime.UtcNow)
             .OrderBy(dispatch => dispatch.NextAttemptAtUtc)
-            .Take(BatchSize)
+            .Take(_options.BatchSize)
             .Select(dispatch => new DispatchWork(
                 dispatch.Id, dispatch.PaymentId, dispatch.ActorId))
             .ToListAsync(cancellationToken);
@@ -55,7 +61,7 @@ public sealed class PaymentDispatchWorker : BackgroundService
             pending,
             new ParallelOptions
             {
-                MaxDegreeOfParallelism = MaxConcurrency,
+                MaxDegreeOfParallelism = _options.MaxConcurrency,
                 CancellationToken = cancellationToken
             },
             ProcessOneAsync);
