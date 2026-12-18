@@ -70,7 +70,9 @@ builder.Services.AddScoped<
 // 5. Business Services
 
 // Member 3 - Biller Catalog
-builder.Services.AddScoped<IBillerCatalog, BillerCatalogService>();
+builder.Services.AddScoped<BillerCatalogService>();
+builder.Services.AddScoped<IBillerCatalog>(
+    sp => sp.GetRequiredService<BillerCatalogService>());
 
 // Member 3 - Settlement Ingestion
 builder.Services.AddScoped<SettlementCsvParser>();

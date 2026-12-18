@@ -14,6 +14,7 @@ This review compares the current Phase 2 implementation with `docs/requirements.
 8. **Schema migration coverage:** the model had Biller Catalog, TopUpNet callback receipt and settlement-file entities, but none of those tables existed in the migration history. Added a migration for all six missing tables and updated the EF model snapshot.
 9. **Local biller catalog:** a fresh Development database now seeds ElectroCo, AquaCo and TopUpNet services with required account-reference fields. Payment orchestration validates the selected service, biller, active status, amount range and required reference before creating a payment.
 10. **README:** corrected the project status and added the local mock-biller workflow.
+11. **Biller catalog API integration:** registered the concrete catalog service alongside its shared interface and excluded EF back-references from JSON output so the public catalog endpoint resolves and serializes correctly.
 
 ## Issues still requiring implementation or a team decision
 
@@ -40,7 +41,9 @@ This review compares the current Phase 2 implementation with `docs/requirements.
 The source was statically inspected and updated. The current workspace has now
 verified the Release build, the PostgreSQL migrations, the standard Compose
 startup, both health endpoints, and the full PostgreSQL-backed test suite
-(132 passed, 0 failed). Coverage threshold enforcement is now configured;
+(134 passed, 0 failed). Live API smoke checks also verified health, Swagger,
+the public biller catalog and anonymous authorization responses. Coverage
+threshold enforcement is now configured;
 load testing and the remaining
 functional gaps listed above still require completion before treating the
 project as release-ready.

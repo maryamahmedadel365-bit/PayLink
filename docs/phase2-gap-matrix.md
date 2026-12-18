@@ -56,7 +56,7 @@ it can be claimed as complete.
 | Requirement | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
 | Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The clean PostgreSQL-backed suite currently passes 134/134 tests. | Relevant feature owner; Member 4 coordinates |
-| API and database integration coverage | Implemented - verify | Run the full PostgreSQL-backed suite and add missing endpoint, authorization and migration tests. | Member 2 with Member 1 |
+| API and database integration coverage | Open - add | PostgreSQL migrations and live HTTP smoke checks are verified, but the test project still lacks host-level API integration tests for endpoint behavior and authorization roles. | Member 2 with Member 1 |
 | At least 20 documented REST endpoints | Implemented - verified | The generated Swagger document contains 26 paths and 28 operations, matching the 26 controller operations plus `/` and `/health`. | Member 4 |
 | Domain coverage above 70% | Implemented - verify | Current baseline is 71.44% (1,583/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
 | 100 payments per second for one minute | Open - implement | Add a repeatable load test and record throughput, error rate and p95 latency. | Member 4 |
@@ -64,6 +64,16 @@ it can be claimed as complete.
 | ElectroCo v2 isolation | Implemented - verify | Add file-change evidence and an automated or repeatable proof that unrelated modules remain unchanged. | Member 3 |
 | Local deployment health check | Implemented - verify | Start the complete Compose stack, apply migrations, call API and mock-biller health endpoints, and record the result. | Member 4 |
 | Rollback | Implemented - verify | Execute or demonstrate the documented rollback procedure and preserve evidence. | Member 4 |
+
+### API and database integration evidence
+
+| Check | Evidence | Result |
+| --- | --- | --- |
+| PostgreSQL schema | Dedicated `paylink_wallet_test` database has all 12 EF migrations applied; the complete suite passes 134/134 after migration. | Pass |
+| API health and documentation | `GET /health` returns 200 and `/swagger/v1/swagger.json` returns 200. | Pass |
+| Public catalog endpoint | `GET /api/billers` returns 200 with the three seeded billers. | Pass |
+| Anonymous authorization | Anonymous payment POST and admin-only biller POST both return 401. | Pass |
+| Automated host-level API coverage | The test project contains controller/service tests but no `WebApplicationFactory` or equivalent HTTP-host integration test suite. | Gap |
 
 ### Mandatory hard-case evidence
 
@@ -104,7 +114,7 @@ The full PostgreSQL-backed test suite was run after resetting the isolated test 
 | Compose syntax | Standard and local-overlay configurations parse successfully. | Keep both configurations valid after future Compose changes. |
 | PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 134 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
 | CI | Workflow runs restore, format, build, migration, tests, coverage collection, scoped threshold enforcement, image build and local deployment. Local format verification passed; the current coverage report is at `TestResults/**/coverage.cobertura.xml`. | Keep the threshold check green after future code changes. |
-| Repository state | Documentation and Compose changes are present on `main`; no application source changes were made by the baseline subtasks. | Keep each future subtask isolated and reviewed. |
+| Repository state | Documentation and the verified API catalog fixes are present on `ci-coverage-baseline`; no unrelated changes are visible. | Keep each future subtask isolated and reviewed. |
 
 ## Decisions that must be recorded before dependent implementation
 
