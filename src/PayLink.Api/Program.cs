@@ -150,6 +150,7 @@ commissionActor.Validate();
 
 builder.Services.AddSingleton(feeRules);
 builder.Services.AddSingleton(commissionActor);
+builder.Services.AddScoped<RuntimeSettingsService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IEventBus, InProcessEventBus>();
 builder.Services.AddScoped<
