@@ -17,8 +17,8 @@ public sealed class PaymentsController : ControllerBase
     public async Task<IActionResult> Pay([FromBody] PaymentRequest request, CancellationToken cancellationToken)
     {
         var actor = GetActorId();
-        var result = await _payments.PayAsync(request, actor, cancellationToken);
-        return result.Status.ToString() == "Rejected" ? Conflict(result) : Ok(result);
+        var result = await _payments.PayAsync(request, actor, cancellationToken, deferProcessing: true);
+        return result.Status.ToString() == "Rejected" ? Conflict(result) : Accepted(result);
     }
 
     [HttpGet("{reference}")]

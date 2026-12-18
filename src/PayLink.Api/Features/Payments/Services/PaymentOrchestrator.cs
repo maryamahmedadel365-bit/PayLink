@@ -70,7 +70,11 @@ public sealed class PaymentOrchestrator
             throw new InvalidOperationException("Unknown retry delays must contain positive minute values.");
     }
 
-    public async Task<PaymentResponse> PayAsync(PaymentRequest request, Guid actorId, CancellationToken cancellationToken)
+    public async Task<PaymentResponse> PayAsync(
+        PaymentRequest request,
+        Guid actorId,
+        CancellationToken cancellationToken,
+        bool deferProcessing = false)
     {
         ValidateRequest(request);
         var hash = RequestHash(request);
@@ -87,7 +91,12 @@ public sealed class PaymentOrchestrator
         // Authorize the caller before replaying an idempotent result.
         var existing = await _db.IdempotencyRecords.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Key == request.IdempotencyKey, cancellationToken);
-        if (existing != null) return await ReplayOrResumeAsync(existing, hash, actorId, cancellationToken);
+        if (existing != null)
+        {
+            return deferProcessing
+                ? await ReplayOrEnqueueAsync(existing, hash, actorId, cancellationToken)
+                : await ReplayOrResumeAsync(existing, hash, actorId, cancellationToken);
+        }
 
         if (_catalog != null)
         {
@@ -133,6 +142,8 @@ public sealed class PaymentOrchestrator
         var idempotency = new IdempotencyRecord(request.IdempotencyKey, hash,
             payment.Id, JsonSerializer.Serialize(ToResponse(payment)));
         _db.IdempotencyRecords.Add(idempotency);
+        if (deferProcessing && fraudDecision.Allowed)
+            _db.PaymentDispatches.Add(new PaymentDispatch(payment.Id, actorId));
         try
         {
             // Claim the unique idempotency key before reserving money or contacting the biller.
@@ -143,11 +154,16 @@ public sealed class PaymentOrchestrator
             _db.ChangeTracker.Clear();
             var winner = await _db.IdempotencyRecords.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Key == request.IdempotencyKey, cancellationToken);
-            if (winner != null) return await ReplayOrResumeAsync(winner, hash, actorId, cancellationToken);
+            if (winner != null)
+            {
+                return deferProcessing
+                    ? await ReplayOrEnqueueAsync(winner, hash, actorId, cancellationToken)
+                    : await ReplayOrResumeAsync(winner, hash, actorId, cancellationToken);
+            }
             throw;
         }
 
-        if (!fraudDecision.Allowed)
+        if (!fraudDecision.Allowed || deferProcessing)
             return ToResponse(payment);
 
         return await ProcessWithLockAsync(payment.Id, actorId, cancellationToken);
@@ -176,6 +192,39 @@ public sealed class PaymentOrchestrator
 
         return await ProcessWithLockAsync(existing.PaymentId, actorId, cancellationToken);
     }
+
+    private async Task<PaymentResponse> ReplayOrEnqueueAsync(IdempotencyRecord existing, string requestHash,
+        Guid actorId, CancellationToken cancellationToken)
+    {
+        if (!CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(existing.RequestHash), Encoding.UTF8.GetBytes(requestHash)))
+            throw new InvalidOperationException("Idempotency key was already used for a different request.");
+
+        var original = JsonSerializer.Deserialize<PaymentResponse>(existing.ResponseSnapshot)
+            ?? throw new InvalidOperationException("Stored idempotency response is invalid.");
+
+        var current = await _db.Payments.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == existing.PaymentId, cancellationToken)
+            ?? throw new InvalidOperationException("Idempotency record references a missing payment.");
+
+        if (original.Status != PaymentStatus.Initiated && current.Status != PaymentStatus.Initiated &&
+            current.Status != PaymentStatus.FundsHeld && current.Status != PaymentStatus.SentToBiller)
+            return original;
+
+        var dispatchExists = await _db.PaymentDispatches.AsNoTracking()
+            .AnyAsync(d => d.PaymentId == existing.PaymentId, cancellationToken);
+        if (!dispatchExists)
+        {
+            _db.PaymentDispatches.Add(new PaymentDispatch(existing.PaymentId, actorId));
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        return original;
+    }
+
+    public Task<PaymentResponse> ProcessDispatchedAsync(Guid paymentId, Guid actorId,
+        CancellationToken cancellationToken) =>
+        ProcessWithLockAsync(paymentId, actorId, cancellationToken);
 
     private async Task<PaymentResponse> ProcessWithLockAsync(Guid paymentId, Guid actorId,
         CancellationToken cancellationToken)
