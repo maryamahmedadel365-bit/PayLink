@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using PayLink.Api.Infrastructure.Persistence;
 using PayLink.Api.Features.BillerCatalog.Models;
@@ -9,15 +10,19 @@ namespace PayLink.Api.Integrations.Billers.TopUpNet;
 [ApiController]
 [Route("api/biller-callbacks/topupnet")]
 public sealed class TopUpNetCallbackController(PayLinkDbContext db, ITopUpNetCallbackSink sink,
-    ILogger<TopUpNetCallbackController> logger) : ControllerBase
+    ILogger<TopUpNetCallbackController> logger, IOptions<BillerAdapterOptions> options) : ControllerBase
 {
     [HttpPost]
-    public async Task<IActionResult> Receive(TopUpNetCallback callback, CancellationToken ct)
+    public async Task<IActionResult> Receive(TopUpNetCallback callback, CancellationToken ct,
+        [FromHeader(Name = "X-TopUpNet-Signature")] string? signature = null)
     {
         if (string.IsNullOrWhiteSpace(callback.EventId) ||
             string.IsNullOrWhiteSpace(callback.TransactionReference) ||
             callback.Status is not ("success" or "failed"))
             return BadRequest(new { error = "A valid eventId, transactionReference and success/failed status are required." });
+
+        if (!TopUpNetCallbackSignature.IsValid(callback, signature, options.Value.TopUpNetCallbackSecret))
+            return Unauthorized(new { error = "Invalid TopUpNet callback signature." });
 
         var eventReceipt = await db.BillerCallbackReceipts
             .FirstOrDefaultAsync(x => x.EventId == callback.EventId, ct);

@@ -6,6 +6,8 @@ using System.Net.Http.Json;
 using System.Xml.Linq;
 
 var builder = WebApplication.CreateBuilder(args);
+var topUpNetCallbackSecret = builder.Configuration["TopUpNet__CallbackSecret"]
+    ?? "local-topupnet-callback-secret-change-me";
 builder.Services.AddHttpClient();
 var app = builder.Build();
 var electroCoSigningSecret = builder.Configuration["ElectroCo:SigningSecret"]
@@ -97,7 +99,16 @@ app.MapPost("/topupnet/simulate-callback/{reference}/{status}",
     };
     try
     {
-        using var response = await clients.CreateClient().PostAsJsonAsync(state.CallbackUrl, callback, ct);
+        var canonical = string.Join('|', callback.eventId, callback.transactionReference,
+            callback.status, callback.providerReference ?? "", callback.errorCode ?? "");
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(topUpNetCallbackSecret));
+        var signature = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+        using var request = new HttpRequestMessage(HttpMethod.Post, state.CallbackUrl)
+        {
+            Content = JsonContent.Create(callback)
+        };
+        request.Headers.Add("X-TopUpNet-Signature", signature);
+        using var response = await clients.CreateClient().SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
             return Results.Problem("PayLink callback endpoint rejected the mock callback.", statusCode: 502);
         return Results.Ok(new { delivered = true, callback });
