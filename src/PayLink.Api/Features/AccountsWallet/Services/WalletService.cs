@@ -241,28 +241,31 @@ public class WalletService : IWalletService
 
         await EnsureActorExistsAsync(actorId);
 
-        var payment = await _db.Payments.SingleAsync(p => p.Id == paymentId);
-        var customer = await _db.Customers.AsNoTracking()
-            .SingleAsync(c => c.Id == payment.CustomerId);
-        var dailyLimit = customer.VerificationLevel == AccountsWallet.Enums.VerificationLevel.Verified
-            ? _fraudOptions.VerifiedDailyLimitEgp
-            : _fraudOptions.BasicDailyLimitEgp;
-        var start = payment.CreatedAt.Date;
-        var used = await _db.Payments
-            .Where(p => p.CustomerId == payment.CustomerId && p.Id != payment.Id &&
-                p.CreatedAt >= start &&
-                (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.FundsHeld ||
-                 p.Status == PaymentStatus.SentToBiller || p.Status == PaymentStatus.Unknown))
-            .SumAsync(p => (decimal?)p.Amount) ?? 0m;
-        if (used + payment.Amount > dailyLimit)
+        var payment = await _db.Payments.SingleOrDefaultAsync(p => p.Id == paymentId);
+        if (payment is not null)
         {
-            payment.TransitionTo(PaymentStatus.Rejected,
-                $"Daily payment limit of {dailyLimit:N2} EGP would be exceeded.");
-            _db.PaymentTransitions.Add(new PaymentTransition(payment.Id,
-                PaymentStatus.Initiated, PaymentStatus.Rejected, "DailyLimitExceeded"));
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
-            return false;
+            var customer = await _db.Customers.AsNoTracking()
+                .SingleAsync(c => c.Id == payment.CustomerId);
+            var dailyLimit = customer.VerificationLevel == AccountsWallet.Enums.VerificationLevel.Verified
+                ? _fraudOptions.VerifiedDailyLimitEgp
+                : _fraudOptions.BasicDailyLimitEgp;
+            var start = payment.CreatedAt.Date;
+            var used = await _db.Payments
+                .Where(p => p.CustomerId == payment.CustomerId && p.Id != payment.Id &&
+                    p.CreatedAt >= start &&
+                    (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.FundsHeld ||
+                     p.Status == PaymentStatus.SentToBiller || p.Status == PaymentStatus.Unknown))
+                .SumAsync(p => (decimal?)p.Amount) ?? 0m;
+            if (used + payment.Amount > dailyLimit)
+            {
+                payment.TransitionTo(PaymentStatus.Rejected,
+                    $"Daily payment limit of {dailyLimit:N2} EGP would be exceeded.");
+                _db.PaymentTransitions.Add(new PaymentTransition(payment.Id,
+                    PaymentStatus.Initiated, PaymentStatus.Rejected, "DailyLimitExceeded"));
+                await _db.SaveChangesAsync();
+                await transaction.CommitAsync();
+                return false;
+            }
         }
 
         // Check duplicate reservation
