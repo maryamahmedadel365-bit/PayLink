@@ -39,8 +39,8 @@ it can be claimed as complete.
 | --- | --- | --- | --- |
 | Bill inquiry before payment (FR-8) | Implemented - verify | Common adapter inquiry contract, ElectroCo/AquaCo/TopUpNet provider implementations, mock responses, persisted five-minute inquiries, inquiry endpoint, and payment binding are implemented. | Member 3 for adapters; Member 2 for payment API |
 | Secure TopUpNet callbacks (FR-14) | Implemented - verify | HMAC-SHA256 callback authentication, Compose/development secrets, mock signing and tests for invalid, replayed and duplicate callbacks are implemented. | Member 3 |
-| Distributed idempotency (FR-10/NFR-1) | Open - implement | Replace process-local payment locking with a database-backed claim/lease or equivalent and add multi-request concurrency tests. | Member 2 |
-| Atomic daily-limit enforcement (FR-18) | Open - implement | Serialize the daily-limit read and payment creation in one database transaction and test concurrent requests. | Member 2 |
+| Distributed idempotency (FR-10/NFR-1) | Implemented - verify | API idempotency remains database-unique, durable dispatch rows are atomically claimed with a Processing state, and stale claims are recovered. PostgreSQL multi-request evidence remains required. | Member 2 |
+| Atomic daily-limit enforcement (FR-18) | Implemented - verify | A final daily-limit check now runs inside the row-locked wallet reservation transaction, including the current payment, so concurrent requests serialize before a hold is created. PostgreSQL concurrency evidence remains required. | Member 2 |
 | Transactional payment events (FR-11/FR-12) | Open - implement | Store completion events atomically with payment and wallet changes through an outbox or an approved durable equivalent. | Member 4 with Member 2 |
 | Runtime fee and limit editing (FR-24) | Open - implement | Persist editable settings, add admin endpoints, and audit every change. | Member 4 |
 | Durable notification retry (FR-23) | Open - implement | Move retries to durable background processing so failures survive process restarts. | Member 4 |

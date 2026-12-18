@@ -3,6 +3,7 @@ namespace PayLink.Api.Features.Payments.Models;
 public enum PaymentDispatchStatus
 {
     Pending,
+    Processing,
     Completed
 }
 
@@ -32,20 +33,29 @@ public sealed class PaymentDispatch
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime NextAttemptAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
+    public DateTime? ClaimedAtUtc { get; private set; }
     public string? LastError { get; private set; }
 
     public void MarkCompleted(DateTime completedAtUtc)
     {
         Status = PaymentDispatchStatus.Completed;
         CompletedAtUtc = completedAtUtc;
+        ClaimedAtUtc = null;
         LastError = null;
     }
 
     public void ScheduleRetry(DateTime nextAttemptAtUtc, string error)
     {
         Status = PaymentDispatchStatus.Pending;
+        ClaimedAtUtc = null;
         Attempts++;
         NextAttemptAtUtc = nextAttemptAtUtc;
         LastError = error.Length > 2000 ? error[..2000] : error;
+    }
+
+    public void MarkProcessing(DateTime claimedAtUtc)
+    {
+        Status = PaymentDispatchStatus.Processing;
+        ClaimedAtUtc = claimedAtUtc;
     }
 }

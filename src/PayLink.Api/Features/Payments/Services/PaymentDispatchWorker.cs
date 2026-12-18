@@ -48,14 +48,34 @@ public sealed class PaymentDispatchWorker : BackgroundService
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PayLinkDbContext>();
-        var pending = await db.PaymentDispatches.AsNoTracking()
+        var now = DateTime.UtcNow;
+        await db.PaymentDispatches
+            .Where(dispatch => dispatch.Status == PaymentDispatchStatus.Processing &&
+                dispatch.ClaimedAtUtc < now.AddMinutes(-5))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(dispatch => dispatch.Status, PaymentDispatchStatus.Pending)
+                .SetProperty(dispatch => dispatch.ClaimedAtUtc, (DateTime?)null), cancellationToken);
+
+        var candidates = await db.PaymentDispatches.AsNoTracking()
             .Where(dispatch => dispatch.Status == PaymentDispatchStatus.Pending &&
-                dispatch.NextAttemptAtUtc <= DateTime.UtcNow)
+                dispatch.NextAttemptAtUtc <= now)
             .OrderBy(dispatch => dispatch.NextAttemptAtUtc)
             .Take(_options.BatchSize)
             .Select(dispatch => new DispatchWork(
                 dispatch.Id, dispatch.PaymentId, dispatch.ActorId))
             .ToListAsync(cancellationToken);
+
+        var pending = new List<DispatchWork>(candidates.Count);
+        foreach (var candidate in candidates)
+        {
+            var claimed = await db.PaymentDispatches
+                .Where(dispatch => dispatch.Id == candidate.DispatchId &&
+                    dispatch.Status == PaymentDispatchStatus.Pending)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(dispatch => dispatch.Status, PaymentDispatchStatus.Processing)
+                    .SetProperty(dispatch => dispatch.ClaimedAtUtc, now), cancellationToken);
+            if (claimed == 1) pending.Add(candidate);
+        }
 
         await Parallel.ForEachAsync(
             pending,

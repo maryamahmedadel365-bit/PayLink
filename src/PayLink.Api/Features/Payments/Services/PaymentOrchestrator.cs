@@ -270,6 +270,11 @@ public sealed class PaymentOrchestrator
                         idempotency.UpdateResponse(JsonSerializer.Serialize(ToResponse(payment)));
                         await _db.SaveChangesAsync(cancellationToken);
                     }
+                    else if (payment.Status == PaymentStatus.Rejected)
+                    {
+                        idempotency.UpdateResponse(JsonSerializer.Serialize(ToResponse(payment)));
+                        await _db.SaveChangesAsync(cancellationToken);
+                    }
                     return ToResponse(payment);
                 }
 
