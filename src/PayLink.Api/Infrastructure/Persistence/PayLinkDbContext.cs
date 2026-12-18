@@ -50,6 +50,7 @@ public class PayLinkDbContext : DbContext
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<UnknownPaymentRetry> UnknownPaymentRetries
         => Set<UnknownPaymentRetry>();
+    public DbSet<PaymentDispatch> PaymentDispatches => Set<PaymentDispatch>();
 
     public DbSet<PaymentSettlementRecord> SettlementRecords
      => Set<PaymentSettlementRecord>();
@@ -213,6 +214,17 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<UnknownPaymentRetry>().HasIndex(r => r.PaymentId).IsUnique();
         modelBuilder.Entity<UnknownPaymentRetry>().HasOne<Payment>().WithMany()
             .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<PaymentDispatch>().ToTable("PaymentDispatches");
+        modelBuilder.Entity<PaymentDispatch>().HasIndex(d => d.PaymentId).IsUnique();
+        modelBuilder.Entity<PaymentDispatch>()
+            .HasIndex(d => new { d.Status, d.NextAttemptAtUtc });
+        modelBuilder.Entity<PaymentDispatch>().Property(d => d.Status)
+            .HasConversion<string>().HasMaxLength(16);
+        modelBuilder.Entity<PaymentDispatch>().Property(d => d.LastError)
+            .HasMaxLength(2000);
+        modelBuilder.Entity<PaymentDispatch>().HasOne<Payment>().WithMany()
+            .HasForeignKey(d => d.PaymentId).OnDelete(DeleteBehavior.Restrict);
 
         // Payment SettlementRecord (explicitly Payments version)
         modelBuilder.Entity<PaymentSettlementRecord>()
