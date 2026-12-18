@@ -34,7 +34,7 @@ This review compares the current Phase 2 implementation with `docs/requirements.
 | High | FR-8 / US-D3 bill inquiry | No bill-inquiry endpoint or biller inquiry contract exists. | The local catalog and required account-reference validation are now wired into payment initiation, but the system still accepts the amount from the payment request rather than obtaining it from a biller inquiry. |
 | Medium | FR-4 | Card top-up is represented as a source enum; there is no simulated card authorization/decline provider. | A fake card processor contract and explicit success/decline test cases are needed. |
 | Medium | AMB-12 | Agent payments currently hold funds from the customer's wallet, while the requirements list this as an open team decision. | Confirm with the TA whether the agent wallet or customer wallet is charged before changing behavior. |
-| Low | NFR-2 / NFR-6 | The measured domain baseline is 71.44% (1,583/2,216 unique lines) under the documented scope, and CI now enforces the 70% minimum. No load-test project exists. | Keep coverage above 70% and add performance tests before claiming all NFR targets are met. |
+| Low | NFR-2 / NFR-6 | The measured domain baseline is 75.63% (1,676/2,216 unique lines) under the documented scope, and CI now enforces the 70% minimum. No load-test project exists. | Keep coverage above 70% and add performance tests before claiming all NFR targets are met. |
 
 ## Verification status
 

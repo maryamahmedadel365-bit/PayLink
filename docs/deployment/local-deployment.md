@@ -80,3 +80,4 @@ The following baseline was verified in the project workspace:
   controller routes plus `/` and `/health` are documented.
 - The PostgreSQL database applies 12 EF Core migrations.
 - The PostgreSQL-backed test suite passes 139 tests with 0 failures.
+- Domain coverage is 75.63% (1,676/2,216 unique lines), above the enforced 70% minimum.

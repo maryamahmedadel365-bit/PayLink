@@ -58,7 +58,7 @@ it can be claimed as complete.
 | Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The clean PostgreSQL-backed suite currently passes 139/139 tests. | Relevant feature owner; Member 4 coordinates |
 | API and database integration coverage | Implemented - verified | Twelve EF migrations and five `ApiHostIntegrationTests` cover health, Swagger, catalog serialization, anonymous authentication and role restrictions; the clean suite passes 139/139. | Member 2 with Member 1 |
 | At least 20 documented REST endpoints | Implemented - verified | The generated Swagger document contains 26 paths and 28 operations, matching the 26 controller operations plus `/` and `/health`. | Member 4 |
-| Domain coverage above 70% | Implemented - verify | Current baseline is 71.44% (1,583/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
+| Domain coverage above 70% | Implemented - verified | Current baseline is 75.63% (1,676/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
 | 100 payments per second for one minute | Open - implement | Add a repeatable load test and record throughput, error rate and p95 latency. | Member 4 |
 | Biller outage isolation | Implemented - verify | Run a resilience test proving one failed biller does not stop other billers. | Member 3 |
 | ElectroCo v2 isolation | Implemented - verify | Add file-change evidence and an automated or repeatable proof that unrelated modules remain unchanged. | Member 3 |
