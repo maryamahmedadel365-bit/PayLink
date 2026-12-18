@@ -11,6 +11,7 @@ public interface IAccountRepository
     Task<Agent?> GetAgentAsync(Guid agentId);
     Task<Account?> GetByEmailAsync(string email);
     Task<bool> EmailExistsAsync(string email);
+    Task<bool> PhoneExistsAsync(string phone);
 
     void AddAccount(Account account);
 

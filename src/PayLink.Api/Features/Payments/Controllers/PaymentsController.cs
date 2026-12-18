@@ -1,13 +1,11 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using PayLink.Api.Features.AccountsWallet.Controllers;
 using PayLink.Api.Features.Payments.DTOs;
 using PayLink.Api.Features.Payments.Services;
 namespace PayLink.Api.Features.Payments.Controllers;
 
 [ApiController]
-[LocalDemo]
 [Authorize]
 [Route("api/payments")]
 public sealed class PaymentsController : ControllerBase

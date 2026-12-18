@@ -16,8 +16,14 @@ public sealed class DailyLimitRule : IFraudRule
         var limit = context.Account.VerificationLevel == VerificationLevel.Verified
             ? _options.VerifiedDailyLimitEgp : _options.BasicDailyLimitEgp;
         var start = context.Now.Date;
+        // The requirements' AMB-3 counts Completed and in-flight payments only.
+        // Failed, Refunded and Rejected payments must not consume the daily allowance.
         var used = await _db.Payments.Where(p => p.CustomerId == context.CustomerId &&
-            p.CreatedAt >= start && p.Status != PaymentStatus.Rejected)
+            p.CreatedAt >= start &&
+            (p.Status == PaymentStatus.Completed ||
+             p.Status == PaymentStatus.FundsHeld ||
+             p.Status == PaymentStatus.SentToBiller ||
+             p.Status == PaymentStatus.Unknown))
             .SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m;
         return used + context.Amount > limit
             ? new FraudDecision(false, $"Daily payment limit of {limit:N2} EGP would be exceeded.")

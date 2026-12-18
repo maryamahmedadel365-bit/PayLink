@@ -1,8 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+
 using PayLink.Api.Features.AccountsWallet.Models;
 using PayLink.Api.Features.Payments.Models;
 using PayLink.Api.Features.FeesCommissions.Models;
 using PayLink.Api.Features.Notifications.Models;
+using PayLink.Api.Features.BillerCatalog.Models;
+using PayLink.Api.Features.Reconciliation.Models;
+
+using PaymentSettlementRecord =
+    PayLink.Api.Features.Payments.Models.SettlementRecord;
 
 namespace PayLink.Api.Infrastructure.Persistence;
 
@@ -25,15 +31,35 @@ public class PayLinkDbContext : DbContext
     public DbSet<TopUp> TopUps => Set<TopUp>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    // Member 3 - Biller Catalog
+    public DbSet<Biller> Billers => Set<Biller>();
+    public DbSet<BillerService> BillerServices => Set<BillerService>();
+    public DbSet<BillerInputField> BillerInputFields => Set<BillerInputField>();
+    public DbSet<BillerCallbackReceipt> BillerCallbackReceipts
+        => Set<BillerCallbackReceipt>();
+
+    // Member 3 - Settlement Ingestion
+    public DbSet<SettlementFile> SettlementFiles => Set<SettlementFile>();
+    public DbSet<SettlementRecordRow> SettlementRecordRows
+        => Set<SettlementRecordRow>();
+
     // Payment Workflow
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentTransition> PaymentTransitions => Set<PaymentTransition>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<Refund> Refunds => Set<Refund>();
-    public DbSet<UnknownPaymentRetry> UnknownPaymentRetries => Set<UnknownPaymentRetry>();
-    public DbSet<SettlementRecord> SettlementRecords => Set<SettlementRecord>();
-    public DbSet<ReconciliationReport> ReconciliationReports => Set<ReconciliationReport>();
-    public DbSet<ReconciliationDifference> ReconciliationDifferences => Set<ReconciliationDifference>();
+    public DbSet<UnknownPaymentRetry> UnknownPaymentRetries
+        => Set<UnknownPaymentRetry>();
+
+    public DbSet<PaymentSettlementRecord> SettlementRecords
+     => Set<PaymentSettlementRecord>();
+
+    // Reconciliation
+    public DbSet<ReconciliationReport> ReconciliationReports
+        => Set<ReconciliationReport>();
+
+    public DbSet<ReconciliationDifference> ReconciliationDifferences
+        => Set<ReconciliationDifference>();
 
     // Fees and Commissions
     public DbSet<CommissionRecord> CommissionRecords => Set<CommissionRecord>();
@@ -54,6 +80,10 @@ public class PayLinkDbContext : DbContext
 
         modelBuilder.Entity<Account>()
             .HasIndex(a => a.Email)
+            .IsUnique();
+
+        modelBuilder.Entity<Account>()
+            .HasIndex(a => a.Phone)
             .IsUnique();
 
         // Wallet
@@ -138,7 +168,8 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Payment>().Property(p => p.Amount).HasPrecision(18, 2);
         modelBuilder.Entity<Payment>().Property(p => p.Fee).HasPrecision(18, 2);
         modelBuilder.Entity<Payment>().Property(p => p.Total).HasPrecision(18, 2);
-        modelBuilder.Entity<Payment>().Property(p => p.Status).HasConversion<string>().HasMaxLength(32);
+        modelBuilder.Entity<Payment>().Property(p => p.Status)
+            .HasConversion<string>().HasMaxLength(32);
         modelBuilder.Entity<Payment>().Property(p => p.BillerCode).HasMaxLength(80);
         modelBuilder.Entity<Payment>().Property(p => p.BillerAccountRef).HasMaxLength(200);
 
@@ -151,7 +182,6 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Payment>().HasOne<Wallet>().WithMany()
             .HasForeignKey(p => p.AgentWalletId).OnDelete(DeleteBehavior.Restrict);
 
-
         modelBuilder.Entity<Payment>().HasOne<Wallet>().WithMany()
             .HasForeignKey(p => p.WalletId).OnDelete(DeleteBehavior.Restrict);
 
@@ -159,8 +189,10 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<PaymentTransition>().HasOne<Payment>().WithMany()
             .HasForeignKey(t => t.PaymentId).OnDelete(DeleteBehavior.Restrict);
 
-        modelBuilder.Entity<PaymentTransition>().Property(t => t.FromStatus).HasConversion<string>();
-        modelBuilder.Entity<PaymentTransition>().Property(t => t.ToStatus).HasConversion<string>();
+        modelBuilder.Entity<PaymentTransition>().Property(t => t.FromStatus)
+            .HasConversion<string>();
+        modelBuilder.Entity<PaymentTransition>().Property(t => t.ToStatus)
+            .HasConversion<string>();
         modelBuilder.Entity<PaymentTransition>().HasIndex(t => new { t.PaymentId, t.At });
 
         modelBuilder.Entity<IdempotencyRecord>().ToTable("IdempotencyRecords");
@@ -182,19 +214,37 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<UnknownPaymentRetry>().HasOne<Payment>().WithMany()
             .HasForeignKey(r => r.PaymentId).OnDelete(DeleteBehavior.Restrict);
 
-        modelBuilder.Entity<SettlementRecord>().ToTable("SettlementRecords");
-        modelBuilder.Entity<SettlementRecord>().Property(r => r.Amount).HasPrecision(18, 2);
-        modelBuilder.Entity<SettlementRecord>().HasIndex(r =>
-            new { r.PaymentReference, r.BillerReference, r.SettlementDate });
+        // Payment SettlementRecord (explicitly Payments version)
+        modelBuilder.Entity<PaymentSettlementRecord>()
+            .ToTable("SettlementRecords");
 
-        modelBuilder.Entity<ReconciliationReport>().ToTable("ReconciliationReports");
-        modelBuilder.Entity<ReconciliationDifference>().ToTable("ReconciliationDifferences");
+        modelBuilder.Entity<PaymentSettlementRecord>()
+            .Property(r => r.Amount)
+            .HasPrecision(18, 2);
 
-        modelBuilder.Entity<ReconciliationDifference>().HasOne<ReconciliationReport>().WithMany()
-            .HasForeignKey(d => d.ReportId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PaymentSettlementRecord>()
+            .HasIndex(r => new
+            {
+                r.PaymentReference,
+                r.BillerReference,
+                r.SettlementDate
+            });
 
-        modelBuilder.Entity<ReconciliationDifference>().HasOne<Payment>().WithMany()
-            .HasForeignKey(d => d.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ReconciliationReport>()
+            .ToTable("ReconciliationReports");
+
+        modelBuilder.Entity<ReconciliationDifference>()
+            .ToTable("ReconciliationDifferences");
+
+        modelBuilder.Entity<ReconciliationDifference>().HasOne<ReconciliationReport>()
+            .WithMany()
+            .HasForeignKey(d => d.ReportId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ReconciliationDifference>().HasOne<Payment>()
+            .WithMany()
+            .HasForeignKey(d => d.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Commissions
         modelBuilder.Entity<CommissionRecord>().ToTable("Commissions");
@@ -229,19 +279,109 @@ public class PayLinkDbContext : DbContext
         modelBuilder.Entity<Notification>().ToTable("Notifications");
         modelBuilder.Entity<Notification>().Property(n => n.Channel)
             .HasConversion<string>().HasMaxLength(16);
-        modelBuilder.Entity<Notification>().HasIndex(n => new { n.EventId, n.Channel })
+
+        modelBuilder.Entity<Notification>()
+            .HasIndex(n => new { n.EventId, n.Channel })
             .IsUnique();
+
         modelBuilder.Entity<Notification>().Property(n => n.Status)
             .HasConversion<string>().HasMaxLength(16);
+
         modelBuilder.Entity<Notification>().Property(n => n.Recipient)
             .HasMaxLength(320).IsRequired();
+
         modelBuilder.Entity<Notification>().Property(n => n.Body)
             .HasMaxLength(2000).IsRequired();
-        modelBuilder.Entity<Notification>().HasIndex(n => new { n.PaymentId, n.Channel });
-        modelBuilder.Entity<Notification>().HasIndex(n => new { n.Status, n.LastAttemptAtUtc });
+
+        modelBuilder.Entity<Notification>()
+            .HasIndex(n => new { n.PaymentId, n.Channel });
+
+        modelBuilder.Entity<Notification>()
+            .HasIndex(n => new { n.Status, n.LastAttemptAtUtc });
+
         modelBuilder.Entity<Notification>().HasOne<Payment>().WithMany()
             .HasForeignKey(n => n.PaymentId).OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<Notification>().HasOne<Account>().WithMany()
             .HasForeignKey(n => n.AccountId).OnDelete(DeleteBehavior.Restrict);
+
+        // Member 3 - Biller Catalog
+        modelBuilder.Entity<Biller>().ToTable("Billers");
+
+        modelBuilder.Entity<Biller>()
+            .HasIndex(x => x.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<Biller>()
+            .Property(x => x.Name)
+            .HasMaxLength(150)
+            .IsRequired();
+
+        modelBuilder.Entity<BillerService>().ToTable("BillerServices");
+
+        modelBuilder.Entity<BillerService>()
+            .HasIndex(x => new { x.BillerId, x.Code })
+            .IsUnique();
+
+        modelBuilder.Entity<BillerService>()
+            .Property(x => x.MinimumAmount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<BillerService>()
+            .Property(x => x.MaximumAmount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<BillerService>()
+            .HasOne(x => x.Biller)
+            .WithMany(x => x.Services)
+            .HasForeignKey(x => x.BillerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<BillerInputField>().ToTable("BillerInputFields");
+
+        modelBuilder.Entity<BillerInputField>()
+            .HasOne(x => x.BillerService)
+            .WithMany(x => x.InputFields)
+            .HasForeignKey(x => x.BillerServiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Member 3 - TopUpNet Callback Receipts
+        modelBuilder.Entity<BillerCallbackReceipt>()
+            .ToTable("BillerCallbackReceipts");
+
+        modelBuilder.Entity<BillerCallbackReceipt>()
+            .HasIndex(x => x.EventId)
+            .IsUnique();
+
+        modelBuilder.Entity<BillerCallbackReceipt>()
+            .HasIndex(x => new
+            {
+                x.TransactionReference,
+                x.Status
+            })
+            .IsUnique();
+
+        // Member 3 - Settlement Files
+        // Settlement file ingestion relationship
+        modelBuilder.Entity<SettlementFile>()
+            .HasMany(f => f.Records)
+            .WithOne(r => r.SettlementFile)
+            .HasForeignKey(r => r.SettlementFileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PaymentSettlementRecord>()
+             .ToTable("SettlementRecords");
+
+        modelBuilder.Entity<PaymentSettlementRecord>()
+            .Property(r => r.Amount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<PaymentSettlementRecord>()
+            .HasIndex(r => new
+            {
+                r.PaymentReference,
+                r.BillerReference,
+                r.SettlementDate
+            });
     }
 }

@@ -37,15 +37,20 @@ public class AccountService : IAccountService
 
         if (await _accounts.EmailExistsAsync(email))
         {
-            throw new InvalidOperationException(
-                "Email already exists.");
+            throw new InvalidOperationException("Email already exists.");
+        }
+
+        var phone = request.Phone.Trim();
+        if (await _accounts.PhoneExistsAsync(phone))
+        {
+            throw new InvalidOperationException("Phone number already exists.");
         }
 
         var customer = new Customer
         {
             Name = request.Name.Trim(),
             Email = email,
-            Phone = request.Phone.Trim()
+            Phone = phone
         };
         AccountPasswords.SetPassword(
         customer, request.Password);
@@ -93,15 +98,20 @@ public class AccountService : IAccountService
 
         if (await _accounts.EmailExistsAsync(email))
         {
-            throw new InvalidOperationException(
-                "Email already exists.");
+            throw new InvalidOperationException("Email already exists.");
+        }
+
+        var phone = request.Phone.Trim();
+        if (await _accounts.PhoneExistsAsync(phone))
+        {
+            throw new InvalidOperationException("Phone number already exists.");
         }
 
         var agent = new Agent
         {
             Name = request.Name.Trim(),
             Email = email,
-            Phone = request.Phone.Trim(),
+            Phone = phone,
             AgentCode = request.AgentCode.Trim(),
             TerminalId = request.TerminalId.Trim()
         };

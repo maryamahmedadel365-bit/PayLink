@@ -47,7 +47,7 @@ public class WalletServiceTests
         {
             Name = "Test Customer",
             Email = $"{Guid.NewGuid()}@example.com",
-            Phone = "01012345678"
+            Phone = "010" + Guid.NewGuid().ToString("N")[..8]
         };
 
         var wallet = new Wallet
@@ -379,7 +379,7 @@ public class WalletServiceTests
         {
             Name = "Test Agent",
             Email = $"{Guid.NewGuid()}@example.com",
-            Phone = "01012345678",
+            Phone = "010" + Guid.NewGuid().ToString("N")[..8],
             AgentCode = Guid.NewGuid().ToString(),
             TerminalId = Guid.NewGuid().ToString()
         };

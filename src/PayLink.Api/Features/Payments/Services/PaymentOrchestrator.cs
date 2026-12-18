@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using PayLink.Api.Features.AccountsWallet.Interfaces;
+using PayLink.Api.Features.BillerCatalog.Contracts;
 using PayLink.Api.Features.AccountsWallet.Models;
 using PayLink.Api.Features.Payments.Contracts;
 using PayLink.Api.Features.Payments.DTOs;
@@ -49,11 +50,13 @@ public sealed class PaymentOrchestrator
     private readonly IEventBus _eventBus;
     private readonly PaymentRetryOptions _retryOptions;
     private readonly ILogger<PaymentOrchestrator> _logger;
+    private readonly IBillerCatalog? _catalog;
 
     public PaymentOrchestrator(PayLinkDbContext db, IAccountService accounts, IWalletService wallet,
         RefundService refunds, IFeeCalculator fees, IBillerAdapterFactory billers, FraudCheckService fraud,
         IPaymentEventPublisher events, IEventBus eventBus,
-        IOptions<PaymentRetryOptions> retryOptions, ILogger<PaymentOrchestrator> logger)
+        IOptions<PaymentRetryOptions> retryOptions, ILogger<PaymentOrchestrator> logger,
+        IBillerCatalog? catalog = null)
     {
         _db = db; _accounts = accounts; _wallet = wallet; _refunds = refunds; _fees = fees; _billers = billers;
         _fraud = fraud;
@@ -61,6 +64,7 @@ public sealed class PaymentOrchestrator
         _eventBus = eventBus;
         _retryOptions = retryOptions.Value;
         _logger = logger;
+        _catalog = catalog;
         if (_retryOptions.UnknownRetryDelayMinutes.Length == 0 ||
             _retryOptions.UnknownRetryDelayMinutes.Any(delay => delay < 1))
             throw new InvalidOperationException("Unknown retry delays must contain positive minute values.");
@@ -84,6 +88,25 @@ public sealed class PaymentOrchestrator
         var existing = await _db.IdempotencyRecords.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Key == request.IdempotencyKey, cancellationToken);
         if (existing != null) return await ReplayOrResumeAsync(existing, hash, actorId, cancellationToken);
+
+        if (_catalog != null)
+        {
+            var inputName = request.BillerCode.Trim().ToUpperInvariant() switch
+            {
+                "ELECTROCO" => "meterNumber",
+                "AQUACO" => "customerNumber",
+                "TOPUPNET" => "phoneNumber",
+                _ => throw new KeyNotFoundException($"No biller input mapping exists for '{request.BillerCode}'.")
+            };
+            var validation = await _catalog.ValidatePaymentAsync(
+                request.ServiceId, request.Amount,
+                new Dictionary<string, string> { [inputName] = request.BillerAccountRef },
+                cancellationToken);
+            if (!validation.IsValid || validation.Service == null)
+                throw new ArgumentException(string.Join(" ", validation.Errors));
+            if (!string.Equals(validation.Service.BillerCode, request.BillerCode, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("The selected service does not belong to the requested biller.");
+        }
 
         var agentWalletId = await ResolveAgentWalletIdAsync(
             request.AgentId);
@@ -361,6 +384,36 @@ public sealed class PaymentOrchestrator
                 // Payment persistence and wallet finalization must not depend on notification/event availability.
                 _logger.LogError(ex, "Could not publish {EventType} for payment {PaymentId}.", eventType, payment.Id);
             }
+        }
+    }
+
+    public async Task<bool> HandleTopUpNetCallbackAsync(string paymentReference, bool succeeded,
+        string? providerReference, string? errorCode, Guid actorId, CancellationToken cancellationToken)
+    {
+        var paymentId = await _db.Payments.AsNoTracking()
+            .Where(p => p.Reference == paymentReference && p.BillerCode.ToUpper() == "TOPUPNET")
+            .Select(p => (Guid?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (!paymentId.HasValue) return false;
+
+        var gate = ProcessingLocks.GetOrAdd(paymentId.Value, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var payment = await _db.Payments.SingleAsync(p => p.Id == paymentId.Value, cancellationToken);
+            if (payment.Status is not (PaymentStatus.SentToBiller or PaymentStatus.Unknown))
+                return true; // Duplicate or stale callback for an already-final payment.
+
+            var result = succeeded
+                ? new BillerPaymentResult(BillerResultStatus.Confirmed, providerReference)
+                : new BillerPaymentResult(BillerResultStatus.Refused, providerReference,
+                    errorCode ?? "TOPUPNET_FAILED", "TopUpNet reported that the top-up failed.");
+            await ApplyBillerResultAsync(payment, result, actorId, cancellationToken);
+            return true;
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 

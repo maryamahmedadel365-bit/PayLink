@@ -62,7 +62,7 @@ public class AccountServiceTests
         return new RegisterRequest(
             "Test Customer",
             $"{Guid.NewGuid()}@example.com",
-            "01012345678",
+            "010" + Guid.NewGuid().ToString("N")[..8],
             Guid.NewGuid().ToString("N"));
     }
 
@@ -76,7 +76,7 @@ public class AccountServiceTests
         {
             Name = "Test Staff",
             Email = $"{Guid.NewGuid()}@example.com",
-            Phone = "01000000000",
+            Phone = "010" + Guid.NewGuid().ToString("N")[..8],
             Role = role
         };
 
@@ -142,7 +142,24 @@ public class AccountServiceTests
                 a => a.Email == request.Email));
     }
 
-    // Test 3: Verify Customer
+    // Test 3: Duplicate phone number
+
+    [Fact]
+    public async Task Register_ShouldRejectDuplicatePhoneNumber()
+    {
+        await using var db = CreateDb();
+        var service = CreateService(db);
+        var first = NewRequest();
+        await service.RegisterAsync(first);
+
+        var second = first with { Email = $"{Guid.NewGuid()}@example.com" };
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.RegisterAsync(second));
+
+        Assert.Equal(1, await db.Accounts.CountAsync(a => a.Phone == first.Phone));
+    }
+
+    // Test 4: Verify Customer
 
     [Fact]
     public async Task Verify_ShouldUpgradeCustomer()
@@ -170,7 +187,7 @@ public class AccountServiceTests
                  a.ActorId == adminId));
     }
 
-    // Test 4: Block and Unblock
+    // Test 5: Block and Unblock
 
     [Fact]
     public async Task Support_ShouldBlockAndUnblockCustomer()
@@ -212,7 +229,7 @@ public class AccountServiceTests
                  a.Action == "UnblockCustomer"));
     }
 
-    // Test 5: Unauthorized Verification
+    // Test 6: Unauthorized Verification
 
     [Fact]
     public async Task Customer_ShouldNotVerifyOwnAccount()

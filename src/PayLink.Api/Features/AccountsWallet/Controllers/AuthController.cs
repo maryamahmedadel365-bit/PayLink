@@ -10,7 +10,6 @@ using PayLink.Api.Infrastructure.Web;
 namespace PayLink.Api.Features.AccountsWallet.Controllers;
 
 [ApiController]
-[LocalDemo]
 [Route("api/auth")]
 public class AuthController : ControllerBase
 {
