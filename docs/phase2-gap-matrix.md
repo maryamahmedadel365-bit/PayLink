@@ -95,7 +95,7 @@ The full PostgreSQL-backed test suite was run after resetting the isolated test 
 
 | Deliverable | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
-| Three ADRs | Open - implement | Add ADRs for architecture style, module communication/eventing, and data ownership; each must compare at least two options and trade-offs. | Member 4 coordinates; all members review |
+| Three ADRs | Implemented - verify | Added ADR-0001 for the feature-based modular monolith, ADR-0002 for the durable payment-event outbox, and ADR-0003 for PostgreSQL system-of-record ownership. Each compares alternatives and records consequences. | Member 4 coordinates; all members review |
 | Five design-pattern write-ups | Submission evidence | Consolidate real code evidence for at least five patterns, including before-code, AI prompt/answer, critique, final code and repository mapping. | Feature owners; Member 4 coordinates |
 | TDD evidence for three features | Submission evidence | Identify failing-test, implementation and cleanup commits and record their hashes. | Member 4 |
 | Phase 2 prompt log | Submission evidence | Add at least five new entries and at least five rejected or corrected AI suggestions with reasons. | All members; Member 4 consolidates |
