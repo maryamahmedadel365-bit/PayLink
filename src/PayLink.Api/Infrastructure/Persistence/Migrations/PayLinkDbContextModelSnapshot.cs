@@ -96,7 +96,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedAt");
 
-                    b.ToTable("AuditLogs");
+                    b.ToTable("AuditLogs", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Hold", b =>
@@ -128,7 +128,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WalletId");
 
-                    b.ToTable("Holds");
+                    b.ToTable("Holds", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.LedgerEntry", b =>
@@ -168,7 +168,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("WalletId", "ReferenceId", "Type", "Bucket")
                         .IsUnique();
 
-                    b.ToTable("LedgerEntries");
+                    b.ToTable("LedgerEntries", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.TopUp", b =>
@@ -194,7 +194,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WalletId");
 
-                    b.ToTable("TopUps");
+                    b.ToTable("TopUps", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Wallet", b =>
@@ -446,6 +446,9 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("LastAttemptAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("PaymentId")
                         .HasColumnType("uuid");
 
@@ -453,6 +456,11 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)");
+
+                    b.Property<int>("RetryAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<DateTime?>("SentAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -892,7 +900,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("SettlementFiles");
+                    b.ToTable("SettlementFiles", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.Reconciliation.Models.SettlementRecordRow", b =>
@@ -933,7 +941,7 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SettlementFileId");
 
-                    b.ToTable("SettlementRecordRows");
+                    b.ToTable("SettlementRecordRows", (string)null);
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Agent", b =>

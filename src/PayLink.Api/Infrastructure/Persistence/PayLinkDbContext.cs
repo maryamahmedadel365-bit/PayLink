@@ -309,6 +309,7 @@ public class PayLinkDbContext : DbContext
 
         modelBuilder.Entity<Notification>().Property(n => n.Status)
             .HasConversion<string>().HasMaxLength(16);
+        modelBuilder.Entity<Notification>().Property(n => n.RetryAttempts).HasDefaultValue(0);
 
         modelBuilder.Entity<Notification>().Property(n => n.Recipient)
             .HasMaxLength(320).IsRequired();

@@ -137,6 +137,32 @@ public sealed class NotificationService
             recipient, body, NotificationStatus.Undelivered, attempts);
     }
 
+    public async Task<bool> RetryPersistedAsync(Guid notificationId, CancellationToken ct)
+    {
+        if (_db is null) return false;
+        var notification = await _db.Notifications.SingleOrDefaultAsync(x => x.Id == notificationId, ct);
+        if (notification is null || notification.Status != NotificationStatus.Undelivered ||
+            notification.RetryAttempts >= 3 ||
+            notification.NextAttemptAtUtc > DateTime.UtcNow ||
+            !_channels.TryGetValue(notification.Channel, out var sender))
+            return false;
+
+        notification.RecordAttempt(DateTime.UtcNow);
+        try
+        {
+            await sender.SendAsync(notification.Recipient, notification.Body, ct);
+            notification.MarkRetrySent(DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            notification.ScheduleRetry(DateTime.UtcNow.AddSeconds(30 * (notification.RetryAttempts + 1)));
+            _logger.LogWarning(ex, "Durable notification retry {RetryAttempt} failed for {NotificationId}.",
+                notification.RetryAttempts, notification.Id);
+        }
+        await _db.SaveChangesAsync(ct);
+        return notification.Status == NotificationStatus.Sent;
+    }
+
     private static NotificationDelivery ToDelivery(Notification notification) =>
         new(
             notification.Id,

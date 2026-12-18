@@ -168,6 +168,7 @@ builder.Services.AddScoped<
     IEventHandler<PaymentRefundedEvent>,
     PaymentRefundedNotificationHandler>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddHostedService<NotificationRetryWorker>();
 builder.Services.AddSingleton<MessageTemplateRenderer>();
 builder.Services.AddSingleton<INotificationChannel>(serviceProvider =>
     new LoggingNotificationChannel(
