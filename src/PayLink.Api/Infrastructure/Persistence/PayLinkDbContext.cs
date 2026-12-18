@@ -6,6 +6,7 @@ using PayLink.Api.Features.FeesCommissions.Models;
 using PayLink.Api.Features.Notifications.Models;
 using PayLink.Api.Features.BillerCatalog.Models;
 using PayLink.Api.Features.Reconciliation.Models;
+using PayLink.Api.Infrastructure.Messaging.Outbox;
 
 using PaymentSettlementRecord =
     PayLink.Api.Features.Payments.Models.SettlementRecord;
@@ -69,6 +70,7 @@ public class PayLinkDbContext : DbContext
 
     // Notifications
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<PaymentEventOutbox> PaymentEventOutboxes => Set<PaymentEventOutbox>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -175,6 +177,15 @@ public class PayLinkDbContext : DbContext
             .HasConversion<string>().HasMaxLength(32);
         modelBuilder.Entity<Payment>().Property(p => p.BillerCode).HasMaxLength(80);
         modelBuilder.Entity<Payment>().Property(p => p.BillerAccountRef).HasMaxLength(200);
+
+        modelBuilder.Entity<PaymentEventOutbox>().ToTable("PaymentEventOutbox");
+        modelBuilder.Entity<PaymentEventOutbox>().HasIndex(e => e.EventId).IsUnique();
+        modelBuilder.Entity<PaymentEventOutbox>().HasIndex(e => new { e.Status, e.NextAttemptAtUtc });
+        modelBuilder.Entity<PaymentEventOutbox>().Property(e => e.EventType).HasMaxLength(120);
+        modelBuilder.Entity<PaymentEventOutbox>().Property(e => e.Payload).HasColumnType("text");
+        modelBuilder.Entity<PaymentEventOutbox>().Property(e => e.LastError).HasMaxLength(2000);
+        modelBuilder.Entity<PaymentEventOutbox>().HasOne<Payment>().WithMany()
+            .HasForeignKey(e => e.PaymentId).OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Payment>().HasOne<Customer>().WithMany()
             .HasForeignKey(p => p.CustomerId).OnDelete(DeleteBehavior.Restrict);

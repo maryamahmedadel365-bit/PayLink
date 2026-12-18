@@ -136,6 +136,7 @@ builder.Services.AddScoped<
 builder.Services.AddSingleton<IPaymentEventPublisher, LoggingPaymentEventPublisher>();
 builder.Services.AddHostedService<UnknownPaymentRetryWorker>();
 builder.Services.AddHostedService<PaymentDispatchWorker>();
+builder.Services.AddHostedService<PayLink.Api.Infrastructure.Messaging.Outbox.PaymentEventOutboxWorker>();
 // Fees and commissions
 
 var feeRules = builder.Configuration

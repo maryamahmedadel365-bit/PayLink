@@ -987,6 +987,61 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("SettlementRecordRows");
                 });
 
+            modelBuilder.Entity("PayLink.Api.Infrastructure.Messaging.Outbox.PaymentEventOutbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ClaimedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentId");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.ToTable("PaymentEventOutbox", (string)null);
+                });
+
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Agent", b =>
                 {
                     b.HasBaseType("PayLink.Api.Features.AccountsWallet.Models.Account");
@@ -1233,6 +1288,15 @@ namespace PayLink.Api.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("SettlementFile");
+                });
+
+            modelBuilder.Entity("PayLink.Api.Infrastructure.Messaging.Outbox.PaymentEventOutbox", b =>
+                {
+                    b.HasOne("PayLink.Api.Features.Payments.Models.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PayLink.Api.Features.AccountsWallet.Models.Agent", b =>

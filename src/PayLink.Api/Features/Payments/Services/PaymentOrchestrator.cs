@@ -14,6 +14,7 @@ using PayLink.Api.Features.Payments.Fraud;
 using PayLink.Api.Features.Payments.Models;
 using PayLink.Api.Infrastructure.Messaging;
 using PayLink.Api.Infrastructure.Messaging.Events;
+using PayLink.Api.Infrastructure.Messaging.Outbox;
 using PayLink.Api.Infrastructure.Persistence;
 
 namespace PayLink.Api.Features.Payments.Services;
@@ -373,6 +374,8 @@ public sealed class PaymentOrchestrator
         Guid actorId, CancellationToken cancellationToken)
     {
         string? eventType = null;
+        PaymentCompletedEvent? completedEvent = null;
+        PaymentRefundedEvent? refundedEvent = null;
         switch (result.Status)
         {
             case BillerResultStatus.Confirmed:
@@ -383,6 +386,17 @@ public sealed class PaymentOrchestrator
                 AddTransition(payment, previousComplete, PaymentStatus.Completed, "BillerConfirmed");
                 await _wallet.CaptureAsync(payment.Id, actorId);
                 eventType = "PaymentCompleted";
+                completedEvent = new PaymentCompletedEvent(
+                    EventId: Guid.NewGuid(),
+                    PaymentId: payment.Id,
+                    PaymentReference: payment.Reference,
+                    CustomerId: payment.CustomerId,
+                    AgentId: payment.AgentId,
+                    AgentWalletId: payment.AgentWalletId,
+                    ServiceFee: payment.Fee,
+                    Currency: "EGP",
+                    OccurredAt: DateTimeOffset.UtcNow,
+                    Version: 1);
                 break;
 
             case BillerResultStatus.Refused:
@@ -400,6 +414,14 @@ public sealed class PaymentOrchestrator
                 }
                 await _refunds.RefundFailedPaymentAsync(payment, actorId, cancellationToken);
                 eventType = "PaymentRefunded";
+                refundedEvent = new PaymentRefundedEvent(
+                    EventId: Guid.NewGuid(),
+                    PaymentId: payment.Id,
+                    PaymentReference: payment.Reference,
+                    CustomerId: payment.CustomerId,
+                    Reason: payment.FailureReason ?? "The biller refused the payment.",
+                    OccurredAt: DateTimeOffset.UtcNow,
+                    Version: 1);
                 break;
 
             case BillerResultStatus.Timeout:
@@ -411,39 +433,41 @@ public sealed class PaymentOrchestrator
                 eventType = "PaymentUnknown";
                 break;
         }
+
+        PaymentEventOutbox? outbox = null;
+        if (completedEvent is not null)
+        {
+            outbox = new PaymentEventOutbox(
+                completedEvent.EventId,
+                completedEvent.PaymentId,
+                nameof(PaymentCompletedEvent),
+                JsonSerializer.Serialize(completedEvent),
+                completedEvent.OccurredAt.UtcDateTime);
+            _db.PaymentEventOutboxes.Add(outbox);
+        }
+        else if (refundedEvent is not null)
+        {
+            outbox = new PaymentEventOutbox(
+                refundedEvent.EventId,
+                refundedEvent.PaymentId,
+                nameof(PaymentRefundedEvent),
+                JsonSerializer.Serialize(refundedEvent),
+                refundedEvent.OccurredAt.UtcDateTime);
+            _db.PaymentEventOutboxes.Add(outbox);
+        }
+
         await _db.SaveChangesAsync(cancellationToken);
         if (eventType != null)
         {
             try
             {
-                if (eventType == "PaymentCompleted")
+                if (completedEvent is not null)
                 {
-                    await _eventBus.PublishAsync(
-                        new PaymentCompletedEvent(
-                            EventId: Guid.NewGuid(),
-                            PaymentId: payment.Id,
-                            PaymentReference: payment.Reference,
-                            CustomerId: payment.CustomerId,
-                            AgentId: payment.AgentId,
-                            AgentWalletId: payment.AgentWalletId,
-                            ServiceFee: payment.Fee,
-                            Currency: "EGP",
-                            OccurredAt: DateTimeOffset.UtcNow,
-                            Version: 1),
-                        cancellationToken);
+                    await _eventBus.PublishAsync(completedEvent, cancellationToken);
                 }
-                else if (eventType == "PaymentRefunded")
+                else if (refundedEvent is not null)
                 {
-                    await _eventBus.PublishAsync(
-                        new PaymentRefundedEvent(
-                            EventId: Guid.NewGuid(),
-                            PaymentId: payment.Id,
-                            PaymentReference: payment.Reference,
-                            CustomerId: payment.CustomerId,
-                            Reason: payment.FailureReason ?? "The biller refused the payment.",
-                            OccurredAt: DateTimeOffset.UtcNow,
-                            Version: 1),
-                        cancellationToken);
+                    await _eventBus.PublishAsync(refundedEvent, cancellationToken);
                 }
                 else
                 {
@@ -451,10 +475,21 @@ public sealed class PaymentOrchestrator
                         new PaymentEvent(payment.Id, eventType, DateTime.UtcNow),
                         cancellationToken);
                 }
+
+                if (outbox is not null)
+                {
+                    outbox.MarkProcessed(DateTime.UtcNow);
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
             }
             catch (Exception ex)
             {
-                // Payment persistence and wallet finalization must not depend on notification/event availability.
+                if (outbox is not null)
+                {
+                    outbox.MarkFailed(DateTime.UtcNow, ex.Message);
+                    await _db.SaveChangesAsync(cancellationToken);
+                }
+                // Payment persistence and wallet finalization must not depend on event availability.
                 _logger.LogError(ex, "Could not publish {EventType} for payment {PaymentId}.", eventType, payment.Id);
             }
         }
