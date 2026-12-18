@@ -55,15 +55,30 @@ it can be claimed as complete.
 
 | Requirement | Status | Required completion work | Owner |
 | --- | --- | --- | --- |
-| Eight mandatory hard cases | Implemented - verify | Ensure there is one automated test for each case and that all run in CI. | Relevant feature owner; Member 4 coordinates |
+| Eight mandatory hard cases | Implemented - verified | All eight cases have direct automated evidence. The clean PostgreSQL-backed suite currently passes 134/134 tests. | Relevant feature owner; Member 4 coordinates |
 | API and database integration coverage | Implemented - verify | Run the full PostgreSQL-backed suite and add missing endpoint, authorization and migration tests. | Member 2 with Member 1 |
-| At least 20 documented REST endpoints | Implemented - verify | Count the actual endpoints and confirm all are represented in OpenAPI. | Member 4 |
+| At least 20 documented REST endpoints | Implemented - verified | The generated Swagger document contains 26 paths and 28 operations, matching the 26 controller operations plus `/` and `/health`. | Member 4 |
 | Domain coverage above 70% | Implemented - verify | Current baseline is 71.44% (1,583/2,216 unique lines) using `Features` code excluding Controllers, DTOs, Repositories, Contracts and Interfaces. `scripts/check-domain-coverage.ps1` enforces the same 70% minimum in CI. | Member 4 |
 | 100 payments per second for one minute | Open - implement | Add a repeatable load test and record throughput, error rate and p95 latency. | Member 4 |
 | Biller outage isolation | Implemented - verify | Run a resilience test proving one failed biller does not stop other billers. | Member 3 |
 | ElectroCo v2 isolation | Implemented - verify | Add file-change evidence and an automated or repeatable proof that unrelated modules remain unchanged. | Member 3 |
 | Local deployment health check | Implemented - verify | Start the complete Compose stack, apply migrations, call API and mock-biller health endpoints, and record the result. | Member 4 |
 | Rollback | Implemented - verify | Execute or demonstrate the documented rollback procedure and preserve evidence. | Member 4 |
+
+### Mandatory hard-case evidence
+
+The full PostgreSQL-backed test suite was run after resetting the isolated test database: **134 passed, 0 failed, 0 skipped**. The evidence map below records the direct automated evidence for every case.
+
+| Required hard case | Evidence | Result | Owner |
+| --- | --- | --- | --- |
+| Same payment request sent twice | `PaymentOrchestratorTests.DuplicateRequest_ReturnsOriginalPayment_AndCallsBillerOnce` | Pass | Member 2 |
+| ElectroCo takes 12 seconds to respond | `BillerAdapterContractTests.ElectroCo_12SecondResponse_IsTimedOutByTheAdapterBudget` uses a provider handler delayed for 12 seconds and verifies cancellation at the configured 10-second adapter budget. | Pass | Member 3 |
+| AquaCo refuses with an error code | `BillerAdapterContractTests.AquaCo_SendsXmlAndMapsRefusalCode`; workflow behavior is also covered by `PaymentOrchestratorTests.BillerRefusal_ReleasesHold_AndMarksPaymentRefunded`. | Pass | Member 3 |
+| Two payments arrive at the same moment | `WalletServiceTests.ConcurrentPayments_ShouldNotOverspend` | Pass | Member 2 |
+| SMS provider is down | `NotificationServiceTests.Payment_completion_survives_sms_outage_and_persists_undelivered_status` | Pass | Member 4 |
+| TopUpNet sends the same callback twice | `TopUpNetCallbackControllerTests.SameReferenceAndStatus_IsDispatchedOnlyOnce` and `PaymentOrchestratorTests.TopUpNetCallback_CompletesUnknownPayment_AndDuplicateDoesNotCaptureTwice` | Pass | Member 3 |
+| Settlement file lists a PayLink payment as Failed | `ReconciliationServiceTests.SettlementStatusMismatch_IsIncludedInReport` | Pass | Member 2 |
+| A new biller can be added without changing core payment logic | `PaymentOrchestratorTests.ConfiguredNewBillerAdapter_CompletesPaymentThroughCommonWorkflow` configures a new adapter code and verifies completion through the shared payment workflow and adapter contract. | Pass | Member 3 |
 
 ## Architecture and documentation gaps
 
@@ -87,7 +102,7 @@ it can be claimed as complete.
 | .NET SDK | Available and reported as `10.0.405` in the user terminal. | Continue using the pinned project tool/package versions. |
 | Docker engine | User terminal successfully ran `docker info` and `hello-world`. | Continue using Docker Desktop with the `docker-users` group enabled. |
 | Compose syntax | Standard and local-overlay configurations parse successfully. | Keep both configurations valid after future Compose changes. |
-| PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 132 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
+| PostgreSQL integration tests | Verified: dedicated `paylink_wallet_test` database migrated successfully; 134 tests passed and 0 failed. | Preserve the isolated database guard and rerun after code changes. |
 | CI | Workflow runs restore, format, build, migration, tests, coverage collection, scoped threshold enforcement, image build and local deployment. Local format verification passed; the current coverage report is at `TestResults/**/coverage.cobertura.xml`. | Keep the threshold check green after future code changes. |
 | Repository state | Documentation and Compose changes are present on `main`; no application source changes were made by the baseline subtasks. | Keep each future subtask isolated and reviewed. |
 

@@ -76,5 +76,7 @@ The following baseline was verified in the project workspace:
 
 - Standard and local-overlay Compose files parse successfully.
 - The API and mock-biller health endpoints return HTTP 200.
+- The generated Swagger document contains 26 paths and 28 operations; all 26
+  controller routes plus `/` and `/health` are documented.
 - The PostgreSQL database applies 12 EF Core migrations.
-- The PostgreSQL-backed test suite passes 132 tests with 0 failures.
+- The PostgreSQL-backed test suite passes 134 tests with 0 failures.
