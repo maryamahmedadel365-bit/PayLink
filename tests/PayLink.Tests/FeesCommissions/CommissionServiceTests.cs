@@ -328,7 +328,8 @@ public sealed class CommissionServiceTests
             decimal amount,
             TopUpSource source,
             Guid referenceId,
-            Guid actorId)
+            Guid actorId,
+            string? cardNumber = null)
         {
             throw new NotImplementedException();
         }

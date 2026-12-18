@@ -14,7 +14,8 @@ public interface IWalletService
         decimal amount,
         TopUpSource source,
         Guid referenceId,
-        Guid actorId);
+        Guid actorId,
+        string? cardNumber = null);
 
     Task<List<LedgerEntry>> GetHistoryAsync(
         Guid walletId);

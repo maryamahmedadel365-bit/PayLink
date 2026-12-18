@@ -358,7 +358,7 @@ public class PaymentOrchestratorTests
         public int CaptureCalls { get; private set; }
         public int ReleaseCalls { get; private set; }
         public Task<WalletBalanceResponse> GetBalanceAsync(Guid walletId) => throw new NotImplementedException();
-        public Task TopUpAsync(Guid walletId, decimal amount, TopUpSource source, Guid referenceId, Guid actorId) => throw new NotImplementedException();
+        public Task TopUpAsync(Guid walletId, decimal amount, TopUpSource source, Guid referenceId, Guid actorId, string? cardNumber = null) => throw new NotImplementedException();
         public Task<List<LedgerEntry>> GetHistoryAsync(Guid walletId) => throw new NotImplementedException();
         public Task<bool> ReserveAsync(Guid walletId, decimal amount, Guid paymentId, Guid actorId)
         { ReserveCalls++; return Task.FromResult(true); }

@@ -111,6 +111,7 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<
     IWalletService, WalletService>();
+builder.Services.AddSingleton<ICardAuthorizationService, SimulatedCardAuthorizationService>();
 
 // Payment workflow and fraud controls.
 builder.Services.Configure<PaymentFraudOptions>(builder.Configuration.GetSection("PayLink:Fraud"));

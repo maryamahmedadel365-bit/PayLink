@@ -47,7 +47,7 @@ it can be claimed as complete.
 | Audit invariant (FR-25) | Implemented - verify | Add integration evidence that every money movement has exactly one audit record with actor, time and reason. | Member 1 |
 | Completed-payment refund request/approval (FR-27) | Open - implement | Add a separate refund-request lifecycle; keep the original payment `Completed` and create compensating ledger entries only after approval. | Member 2 |
 | Daily aggregate reporting (FR-28) | Open - implement | Define date and biller grouping semantics and add the reporting service and endpoint. | Member 2 |
-| Simulated card approval/decline (FR-4) | Open - implement | Add a fake card-authorization contract and explicit approved/declined behavior and tests. | Member 1 |
+| Simulated card approval/decline (FR-4) | Implemented - verify | Added a deterministic card-authorization contract and simulator: explicit numeric cards ending in 0 decline before any wallet ledger write; omitted card numbers remain approved for local compatibility. | Member 1 |
 | Agent wallet source (AMB-12) | Decision required | Confirm with the TA whether the customer or agent wallet is charged, then align payment, wallet and commission behavior. | Member 1 with Member 2 |
 | NetCo daily batch | Deferred | Keep the integration boundary extensible; implementation is optional after the three mandatory billers and all required evidence are complete. | Member 3 |
 

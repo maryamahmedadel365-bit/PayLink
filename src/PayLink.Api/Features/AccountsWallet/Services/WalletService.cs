@@ -18,17 +18,20 @@ public class WalletService : IWalletService
     private readonly IAccountRepository _accounts;
     private readonly PayLinkDbContext _db;
     private readonly PaymentFraudOptions _fraudOptions;
+    private readonly ICardAuthorizationService _cardAuthorization;
 
     public WalletService(
         IWalletRepository wallets,
         IAccountRepository accounts,
         PayLinkDbContext db,
-        IOptions<PaymentFraudOptions>? fraudOptions = null)
+        IOptions<PaymentFraudOptions>? fraudOptions = null,
+        ICardAuthorizationService? cardAuthorization = null)
     {
         _wallets = wallets;
         _accounts = accounts;
         _db = db;
         _fraudOptions = fraudOptions?.Value ?? new PaymentFraudOptions();
+        _cardAuthorization = cardAuthorization ?? new SimulatedCardAuthorizationService();
     }
 
     // ==========================================
@@ -60,7 +63,8 @@ public class WalletService : IWalletService
         decimal amount,
         TopUpSource source,
         Guid referenceId,
-        Guid actorId)
+        Guid actorId,
+        string? cardNumber = null)
     {
         // Validate input
 
@@ -76,6 +80,13 @@ public class WalletService : IWalletService
         {
             throw new ArgumentException(
                 "Invalid top-up source.");
+        }
+
+        if (source == TopUpSource.Card)
+        {
+            var authorization = await _cardAuthorization.AuthorizeAsync(amount, cardNumber, CancellationToken.None);
+            if (!authorization.Approved)
+                throw new InvalidOperationException(authorization.Reason ?? "The card was declined.");
         }
 
         // Start database transaction
