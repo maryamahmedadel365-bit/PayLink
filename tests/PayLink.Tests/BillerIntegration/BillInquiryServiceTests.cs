@@ -17,11 +17,26 @@ public sealed class BillInquiryServiceTests
         var options = new DbContextOptionsBuilder<PayLinkDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new PayLinkDbContext(options);
-        var customer = new Customer { Name = "Customer", Email = $"{Guid.NewGuid()}@test.local", Phone = "01012345678" };
+        var customer = new Customer
+        {
+            Name = "Customer",
+            Email = $"{Guid.NewGuid()}@test.local",
+            Phone = "01012345678"
+        };
         var biller = new Biller
         {
-            Code = "ELECTROCO", Name = "ElectroCo", IsEnabled = true,
-            Services = [new BillerService { Id = Guid.NewGuid(), Code = "ELECTRICITY", IsEnabled = true }]
+            Code = "ELECTROCO",
+            Name = "ElectroCo",
+            IsEnabled = true,
+            Services =
+            [
+                new BillerService
+                {
+                    Id = Guid.NewGuid(),
+                    Code = "ELECTRICITY",
+                    IsEnabled = true
+                }
+            ]
         };
         db.Customers.Add(customer);
         db.Billers.Add(biller);
@@ -44,11 +59,26 @@ public sealed class BillInquiryServiceTests
         var options = new DbContextOptionsBuilder<PayLinkDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new PayLinkDbContext(options);
-        var customer = new Customer { Name = "Customer", Email = $"{Guid.NewGuid()}@test.local", Phone = "01012345678" };
+        var customer = new Customer
+        {
+            Name = "Customer",
+            Email = $"{Guid.NewGuid()}@test.local",
+            Phone = "01012345678"
+        };
         var biller = new Biller
         {
-            Code = "ELECTROCO", Name = "ElectroCo", IsEnabled = true,
-            Services = [new BillerService { Id = Guid.NewGuid(), Code = "ELECTRICITY", IsEnabled = true }]
+            Code = "ELECTROCO",
+            Name = "ElectroCo",
+            IsEnabled = true,
+            Services =
+            [
+                new BillerService
+                {
+                    Id = Guid.NewGuid(),
+                    Code = "ELECTRICITY",
+                    IsEnabled = true
+                }
+            ]
         };
         db.Customers.Add(customer);
         db.Billers.Add(biller);
